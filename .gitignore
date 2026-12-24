@@ -142,3 +142,7 @@ doc/pdf/生徒＆先生用マニュアル.pdf
 
 # mkcert で作る localhost 用の証明書と鍵
 certificates/
+
+# Next.js が自動で作るもの（記録しない）
+next-env.d.ts
+AGENTS.md

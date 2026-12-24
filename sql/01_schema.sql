@@ -3,7 +3,7 @@
 -- bentos : ほぼ現状のままでOK
 --   id は uuid のまま。app/menu/page.tsx は DB の id をそのまま
 --   カート → orders.bento_id に渡すので uuid が正しい。
---   （data/bento.ts の 'a1' などは Supabase 導入前の静的データ）
+--   （'a1' などは Supabase 導入前に使っていた静的データの番号）
 --   image_url は '/images/a1.jpg' 形式必須。先頭の英字 a〜e が
 --   メニュー画面のグループ判定に使われる。
 -- ------------------------------------------------------------

@@ -1,8 +1,15 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { Bento } from '@/data/bento';
 import { Schedule } from '@/utils/schedule';
+
+// カートに入れる弁当
+export interface Bento {
+  id: string;
+  name: string;
+  price: number;
+  image: string;
+}
 
 export interface CartItem {
   id: string; // 識別用ID (日付 + 弁当ID)
