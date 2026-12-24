@@ -7,27 +7,33 @@ export function useMaintenanceToggle() {
   const [toggling, setToggling] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchStatus = useCallback(async () => {
-    try {
-      const res = await fetch('/dev/api/maintenance');
-      const json = await res.json().catch(() => ({}));
-
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || '状態の取得に失敗しました。');
-      }
-
-      setEnabled(Boolean(json.enabled));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '状態の取得に失敗しました。');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
+  // 画面を開いたときに今の状態を読む。途中で画面が閉じられたら、結果を入れない
   useEffect(() => {
-    fetchStatus();
-  }, [fetchStatus]);
+    let ignore = false;
+    const load = async () => {
+      try {
+        const res = await fetch('/dev/api/maintenance');
+        const json = await res.json().catch(() => ({}));
+
+        if (!res.ok || !json.success) {
+          throw new Error(json.error || '状態の取得に失敗しました。');
+        }
+
+        if (!ignore) {
+          setEnabled(Boolean(json.enabled));
+          setError(null);
+        }
+      } catch (e) {
+        if (!ignore) setError(e instanceof Error ? e.message : '状態の取得に失敗しました。');
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   const toggle = useCallback(async () => {
     setToggling(true);

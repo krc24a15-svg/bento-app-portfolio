@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { getAdminPickupDates } from '@/utils/schedule';
 
 /**
@@ -16,22 +16,12 @@ export function useSelectedPickupDate(closedDates: string[]) {
     [closedDates]
   );
 
-  const [selectedDate, setSelectedDate] = useState('');
+  // 人が選んだ日付だけを持つ。表示する日付は、選べる日付の一覧から毎回その場で決める
+  // （一覧が変わるたびに state を書き直すと、描画がもう1回余分に走る）
+  const [pickedDate, setSelectedDate] = useState('');
 
-  useEffect(() => {
-    if (availableDates.length === 0) {
-      setSelectedDate('');
-      return;
-    }
-
-    // 現在選択している日付が有効なら、そのまま維持
-    if (selectedDate && availableDates.includes(selectedDate)) {
-      return;
-    }
-
-    // 選択中の日付が存在しない場合は先頭の日付を選択
-    setSelectedDate(availableDates[0]);
-  }, [availableDates, selectedDate]);
+  // 選んだ日付がまだ選べるならそれ、選べなければ先頭の日付。一覧が空なら ''
+  const selectedDate = availableDates.includes(pickedDate) ? pickedDate : (availableDates[0] ?? '');
 
   return { selectedDate, setSelectedDate, availableDates };
 }

@@ -1,78 +1,83 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AdminOrder } from '../_lib/types';
 import { formatPickupDate } from '../_lib/format';
+import { useTodayIso } from './useTodayIso';
 
 /** 自動で取り直す間隔。昼休みのあいだ画面を開きっぱなしにする使い方を想定している */
 const RELOAD_MS = 30000;
 
+/**
+ * 号館の今日の予約を取ってくるだけ。画面の状態には触らない（失敗したら例外を投げる）。
+ *
+ * サーバー側にも受取日を渡して絞る。
+ * 絞らずに全件取ると、Supabaseの既定上限（1000行）に当たったときに
+ * 今日の分から黙って消えることがあるため（route.ts参照）。
+ */
+async function requestBuildingOrders(building: string, date: string): Promise<AdminOrder[]> {
+  const params = new URLSearchParams({ building, date });
+  const res = await fetch(`/admin/api/orders?${params.toString()}`);
+  const json = await res.json().catch(() => ({}));
+
+  if (!res.ok || !json.success) {
+    throw new Error(json.error || 'データ取得に失敗しました。');
+  }
+  return (json.orders as AdminOrder[]) || [];
+}
+
 export function useBuildingOrders() {
   const [selectedBuilding, setSelectedBuilding] = useState<string | null>(null);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [todayIso, setTodayIso] = useState<string | null>(null);
+  const todayIso = useTodayIso();
   const [scannedOrder, setScannedOrder] = useState<AdminOrder | null>(null);
   // 初回だけ「読み込み中」を出す。自動更新のたびに一覧が消えると、
   // 押そうとしていたボタンが手の下から無くなる
-  const loadedOnce = useRef(false);
-
-  useEffect(() => {
-    const d = new Date();
-    setTodayIso(
-      [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join(
-        '-'
-      )
-    );
-  }, []);
+  const [firstLoadDone, setFirstLoadDone] = useState(false);
+  const loading = selectedBuilding !== null && todayIso !== null && !firstLoadDone;
 
   const todayLabel = todayIso ? formatPickupDate(todayIso) : '';
 
-  // サーバー側にも受取日を渡して絞る。
-  // 絞らずに全件取ると、Supabaseの既定上限（1000行）に当たったときに
-  // 今日の分から黙って消えることがあるため（route.ts参照）。
-  // 'all' はもともと本番前に外す想定の確認用表示なので、ここでは絞らない。
-  const fetchOrders = useCallback(async () => {
-    if (!selectedBuilding) return;
-    if (!todayIso) return;
-
-    try {
-      if (!loadedOnce.current) setLoading(true);
-      const params = new URLSearchParams({ building: selectedBuilding });
-      params.set('date', todayIso);
-
-      const res = await fetch(`/admin/api/orders?${params.toString()}`);
-      const json = await res.json().catch(() => ({}));
-
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || 'データ取得に失敗しました。');
-      }
-
-      setOrders((json.orders as AdminOrder[]) || []);
-      loadedOnce.current = true;
-    } catch (e) {
-      console.error('データ取得エラー:', e);
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedBuilding, todayIso]);
-
   useEffect(() => {
-    if (!selectedBuilding) return;
-    fetchOrders();
+    if (!selectedBuilding || !todayIso) return;
 
-    const timer = window.setInterval(fetchOrders, RELOAD_MS);
+    // 号館を変えた・画面を離れたあとに届いた古い結果は入れない
+    let ignore = false;
+    const reload = () => {
+      requestBuildingOrders(selectedBuilding, todayIso)
+        .then((list) => {
+          if (!ignore) setOrders(list);
+        })
+        .catch((e) => console.error('データ取得エラー:', e))
+        .finally(() => {
+          if (!ignore) setFirstLoadDone(true);
+        });
+    };
+
+    reload();
+    const timer = window.setInterval(reload, RELOAD_MS);
     // 他のアプリから戻ってきたとき。事務が取消した予約を持ったまま渡さないように
     const onWake = () => {
-      if (document.visibilityState === 'visible') fetchOrders();
+      if (document.visibilityState === 'visible') reload();
     };
     document.addEventListener('visibilitychange', onWake);
-    window.addEventListener('focus', fetchOrders);
+    window.addEventListener('focus', reload);
 
     return () => {
+      ignore = true;
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onWake);
-      window.removeEventListener('focus', fetchOrders);
+      window.removeEventListener('focus', reload);
     };
-  }, [selectedBuilding, fetchOrders]);
+  }, [selectedBuilding, todayIso]);
+
+  // 手で読み込み直すとき
+  const fetchOrders = useCallback(async () => {
+    if (!selectedBuilding || !todayIso) return;
+    try {
+      setOrders(await requestBuildingOrders(selectedBuilding, todayIso));
+    } catch (e) {
+      console.error('データ取得エラー:', e);
+    }
+  }, [selectedBuilding, todayIso]);
 
   const handleToggleComplete = async (orderId: string, currentStatus: 'pending' | 'completed') => {
     const nextStatus = currentStatus === 'completed' ? 'pending' : 'completed';

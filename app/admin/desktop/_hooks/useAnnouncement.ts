@@ -67,6 +67,19 @@ function isLive(row: AnnouncementNotice): boolean {
   return isNoticeActive(row);
 }
 
+/** お知らせを取ってくるだけ。画面の状態には触らない（失敗したら例外を投げる） */
+async function requestNotices(): Promise<AnnouncementNotice[]> {
+  const res = await fetch('/admin/api/announcements');
+  const json = await res.json().catch(() => ({}));
+
+  if (!res.ok || !json.success) {
+    throw new Error(json.error || 'お知らせの取得に失敗しました。');
+  }
+
+  // 重要度→新しい順。生徒側と同じ並びにすること。
+  return sortNotices((json.announcements ?? []) as AnnouncementNotice[]);
+}
+
 export function useAnnouncement() {
   const [list, setList] = useState<AnnouncementNotice[]>([]);
   const [loading, setLoading] = useState(true);
@@ -87,30 +100,29 @@ export function useAnnouncement() {
   /** 削除・通知の確認待ち。confirm() は使わない（出ないまま false が返る環境がある） */
   const [asking, setAsking] = useState<'delete' | 'notify' | null>(null);
 
-  const fetchNotices = useCallback(async () => {
-    try {
-      setLoading(true);
+  const showLoadError = (e: unknown) => {
+    console.error('お知らせの取得エラー:', e);
+    setMessage(e instanceof Error ? e.message : 'お知らせの取得に失敗しました。');
+  };
 
-      const res = await fetch('/admin/api/announcements');
-      const json = await res.json().catch(() => ({}));
-
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || 'お知らせの取得に失敗しました。');
-      }
-
-      // 重要度→新しい順。生徒側と同じ並びにすること。
-      setList(sortNotices((json.announcements ?? []) as AnnouncementNotice[]));
-    } catch (e) {
-      console.error('お知らせの取得エラー:', e);
-      setMessage(e instanceof Error ? e.message : 'お知らせの取得に失敗しました。');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
+  // 画面を開いたとき。loading は最初から true なので立て直さない。
+  // 読み込みの途中で画面が閉じられたら、結果を入れない。
   useEffect(() => {
-    fetchNotices();
-  }, [fetchNotices]);
+    let ignore = false;
+    requestNotices()
+      .then((rows) => {
+        if (!ignore) setList(rows);
+      })
+      .catch((e) => {
+        if (!ignore) showLoadError(e);
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   const editingRow = useMemo(
     () => (editingId ? list.find((row) => String(row.id) === editingId) ?? null : null),

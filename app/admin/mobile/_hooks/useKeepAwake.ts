@@ -20,10 +20,8 @@ export function useKeepAwake(active: boolean) {
   useEffect(() => {
     // navigator.wakeLock は対応していないブラウザでは無い（型にもまだ無い環境がある）
     const wakeLock = (navigator as Navigator & { wakeLock?: WakeLockNavigator }).wakeLock;
-    if (!active || !wakeLock) {
-      setHeld(false);
-      return;
-    }
+    // 使わないときは何もしない。held は、最初は false で、止めたときは下の片付けで false に戻る
+    if (!active || !wakeLock) return;
 
     let sentinel: WakeLockHandle | null = null;
     let stopped = false;
@@ -56,7 +54,7 @@ export function useKeepAwake(active: boolean) {
     };
   }, [active]);
 
-  return held;
+  return active && held;
 }
 
 type WakeLockHandle = {

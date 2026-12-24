@@ -1,6 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bento, EditingBento, Slot } from '../_lib/types';
 
+type MasterResponse = {
+  slots: Slot[];
+  bentos: Bento[];
+  slotsPerGroup?: number;
+  minSlotsPerGroup?: number;
+  maxSlotsPerGroup?: number;
+};
+
+/** 弁当と献立の枠を取ってくるだけ。画面の状態には触らない（失敗したら例外を投げる） */
+async function requestMaster(): Promise<MasterResponse> {
+  const res = await fetch('/admin/api/bentos');
+  const json = await res.json().catch(() => ({}));
+
+  if (!res.ok || !json.success) {
+    throw new Error(json.error || '弁当情報の取得に失敗しました。');
+  }
+  return json as MasterResponse;
+}
+
 export function useBentoMaster() {
   const [slots, setSlots] = useState<Slot[]>([]);
   const [bentos, setBentos] = useState<Bento[]>([]);
@@ -60,49 +79,66 @@ export function useBentoMaster() {
     .filter((slot) => slot.slotNo > countDraft && slot.bentoId)
     .map((slot) => `${slot.groupCode}${slot.slotNo}`);
 
+  // 取ってきたデータを画面の状態に入れる
+  const applyMaster = useCallback((json: MasterResponse) => {
+    setSlots(json.slots);
+    setBentos(json.bentos);
+
+    const per = Number(json.slotsPerGroup) || 4;
+
+    setSlotsPerGroup(per);
+    setCountDraft(per);
+    setMinSlots(Number(json.minSlotsPerGroup) || 4);
+    setMaxSlots(Number(json.maxSlotsPerGroup) || 5);
+
+    const editState: Record<string, EditingBento> = {};
+
+    for (const bento of json.bentos) {
+      editState[bento.id] = {
+        name: bento.name,
+        price: bento.price,
+        isAvailable: bento.is_available,
+      };
+    }
+
+    setEditing(editState);
+  }, []);
+
+  const showLoadError = (e: unknown) => {
+    console.error(e);
+    setMessage(e instanceof Error ? e.message : '取得に失敗しました。');
+  };
+
+  // 画面を開いたとき。loading は最初から true なので立て直さない。
+  // 読み込みの途中で画面が閉じられたら、結果を入れない。
+  useEffect(() => {
+    let ignore = false;
+    requestMaster()
+      .then((json) => {
+        if (!ignore) applyMaster(json);
+      })
+      .catch((e) => {
+        if (!ignore) showLoadError(e);
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [applyMaster]);
+
+  // 保存のあとなどに読み込み直す
   const fetchData = useCallback(async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-
-      const res = await fetch('/admin/api/bentos');
-      const json = await res.json().catch(() => ({}));
-
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || '弁当情報の取得に失敗しました。');
-      }
-
-      setSlots(json.slots as Slot[]);
-      setBentos(json.bentos as Bento[]);
-
-      const per = Number(json.slotsPerGroup) || 4;
-
-      setSlotsPerGroup(per);
-      setCountDraft(per);
-      setMinSlots(Number(json.minSlotsPerGroup) || 4);
-      setMaxSlots(Number(json.maxSlotsPerGroup) || 5);
-
-      const editState: Record<string, EditingBento> = {};
-
-      for (const bento of json.bentos as Bento[]) {
-        editState[bento.id] = {
-          name: bento.name,
-          price: bento.price,
-          isAvailable: bento.is_available,
-        };
-      }
-
-      setEditing(editState);
+      applyMaster(await requestMaster());
     } catch (e) {
-      console.error(e);
-      setMessage(e instanceof Error ? e.message : '取得に失敗しました。');
+      showLoadError(e);
     } finally {
       setLoading(false);
     }
-  }, []);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  }, [applyMaster]);
 
   // ============================================================
   // 枠のローカル変更

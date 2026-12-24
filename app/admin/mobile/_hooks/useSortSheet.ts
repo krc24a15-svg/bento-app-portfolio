@@ -1,54 +1,78 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AdminOrder, BUILDINGS } from '../_lib/types';
 import { formatPickupDate } from '../_lib/format';
+import { useTodayIso } from './useTodayIso';
+
+const LOAD_ERROR = 'データ取得に失敗しました。通信を確認して、もう一度お試しください。';
+
+/**
+ * 全号館の予約を取ってくるだけ。画面の状態には触らない（失敗したら例外を投げる）。
+ * 号館を指定せずに取ると全号館ぶんが返る（app/admin/api/orders/route.ts）。
+ */
+async function requestAllOrders(): Promise<AdminOrder[]> {
+  const res = await fetch('/admin/api/orders');
+  const json = await res.json().catch(() => ({}));
+
+  if (!res.ok || !json.success) {
+    throw new Error(json.error || 'データ取得に失敗しました。');
+  }
+  return (json.orders as AdminOrder[]) || [];
+}
 
 export function useSortSheet(active: boolean) {
   const [selectedBuilding, setSelectedBuilding] = useState<string | null>(null);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(active);
   const [error, setError] = useState<string | null>(null);
-  const [todayIso, setTodayIso] = useState<string | null>(null);
+  const todayIso = useTodayIso();
 
-  useEffect(() => {
-    const d = new Date();
-    setTodayIso(
-      [
-        d.getFullYear(),
-        String(d.getMonth() + 1).padStart(2, '0'),
-        String(d.getDate()).padStart(2, '0'),
-      ].join('-')
-    );
-  }, []);
-
-  // 号館を指定せずに取ると全号館ぶんが返る（app/admin/api/orders/route.ts）。
-  const fetchAll = useCallback(async () => {
-    try {
+  // 仕分けを開いた・離れたときの切り替えは、描画の途中で前回と比べて直す（React の推奨する形）。
+  // 仕分けから離れたら号館の選択も戻す。次に開いたとき、前回の号館が開いたままだと
+  // 「分け終わった号館」をもう一度分けてしまう。
+  const [prevActive, setPrevActive] = useState(active);
+  if (active !== prevActive) {
+    setPrevActive(active);
+    if (active) {
       setLoading(true);
       setError(null);
+    } else {
+      setSelectedBuilding(null);
+    }
+  }
 
-      const res = await fetch('/admin/api/orders');
-      const json = await res.json().catch(() => ({}));
+  // 仕分けを開いたら読み込む。途中で離れたら、結果を入れない
+  useEffect(() => {
+    if (!active) return;
+    let ignore = false;
+    requestAllOrders()
+      .then((list) => {
+        if (!ignore) setOrders(list);
+      })
+      .catch((e) => {
+        console.error('仕分け表の取得エラー:', e);
+        if (!ignore) setError(LOAD_ERROR);
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [active]);
 
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || 'データ取得に失敗しました。');
-      }
-
-      setOrders((json.orders as AdminOrder[]) || []);
+  // 手で読み込み直すとき
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setOrders(await requestAllOrders());
     } catch (e) {
       console.error('仕分け表の取得エラー:', e);
-      setError('データ取得に失敗しました。通信を確認して、もう一度お試しください。');
+      setError(LOAD_ERROR);
     } finally {
       setLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    if (active) fetchAll();
-    // 仕分けから離れたら号館の選択も戻す。
-    // 次に開いたとき、前回の号館が開いたままだと「分け終わった号館」を
-    // もう一度分けてしまう。
-    else setSelectedBuilding(null);
-  }, [active, fetchAll]);
 
   const sheet = useMemo(() => {
     const todays = todayIso
