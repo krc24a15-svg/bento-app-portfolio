@@ -18,7 +18,7 @@
 
 ```bash
 npm ci
-node local-run/start.js
+npm run demo
 ```
 
 - 生徒の画面：http://localhost:3100
@@ -112,7 +112,7 @@ node local-run/start.js
 
 ## 本物のデータベースで動かす
 
-Node.js 20 以上と、Supabase のプロジェクトが必要です。
+Node.js 22.18 以上と、Supabase のプロジェクトが必要です。
 
 ```bash
 npm ci
@@ -125,11 +125,30 @@ npm run dev                        # http://localhost:3000 で開く
 - 管理画面は http://localhost:3000/admin/desktop です。`.env.local` の `ADMIN_USER` と `ADMIN_PASSWORD` で入ります
 - `.env.local` の各項目の意味は [.env.local.example](.env.local.example) に書いてあります
 
+## テストとチェック
+
+```bash
+npm test            # 献立のローテーションと締切のテスト
+npm run typecheck   # 型チェック
+npm run lint        # コードの書き方のチェック
+```
+
+テストは Node.js の組み込みのテスト機能で、TypeScript のまま動かしています（Node.js 22.18 以上）。
+献立と締切の計算は、生徒の画面・注文API・管理画面のすべてが同じ関数を使っていて、1日ずれると違う弁当が並んでしまいます。
+そこで、次の決まりごとを1つずつテストにしています（[tests/schedule.test.mts](tests/schedule.test.mts)）。
+
+- 献立は平日ごとに A→E と進み、土日は数えない。休みを入れると後ろがずれ、献立を指定した日から数え直す
+- 締切は受け取りの前日 13:20。13:19 なら予約でき、13:20 ならできない
+- 日本時間の深夜0時台でも「今日」が前の日にならない（サーバーの時計の設定に左右されない）
+- 予約できる日は先の4販売日。締切を過ぎた日は「受付終了」として残し、冬休みのような長い休みの先は出さない
+- 管理画面の受取日には、今日と締切を過ぎた日も含める
+
 ## フォルダの構成
 
 ```
 app/            画面とAPI（生徒の画面、admin/ に管理画面、api/ に注文・アンケート・自動処理）
 utils/          献立のローテーションや締切の計算
+tests/          utils/ のテスト
 lib/            学科の一覧、写真の加工、通知
 sql/            データベースの表と権限
 local-run/      Supabase なしで動かすための見本データ
