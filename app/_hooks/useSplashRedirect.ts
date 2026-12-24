@@ -28,23 +28,27 @@ export function useSplashRedirect() {
   }, []);
 
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
+    // 開発中は React が「準備 → 片付け → もう一度準備」と2回動かす。
+    // 読み込みは1回で足りるので印で止めるが、タイマーは片付けで消えるので毎回セットし直す。
+    // （タイマーまで印で止めると、2回目に何もセットされず、スプラッシュから先へ進まない）
+    if (!started.current) {
+      started.current = true;
 
-    // 休業日を除いた正しい遷移先に差し替える。
-    // 渡さないと休業日を除けず、閉まっている日へ案内してしまう。
-    // 献立の指定も一緒に渡す（片方だけだと画面ごとに違う献立が出る）。
-    Promise.all([
-      supabase.from('closed_dates').select('date'),
-      fetchMenuOverrides(),
-    ]).then(([{ data, error }, overrides]) => {
-      const closedDates = !error && data ? data.map((row) => row.date as string) : [];
+      // 休業日を除いた正しい遷移先に差し替える。
+      // 渡さないと休業日を除けず、閉まっている日へ案内してしまう。
+      // 献立の指定も一緒に渡す（片方だけだと画面ごとに違う献立が出る）。
+      Promise.all([
+        supabase.from('closed_dates').select('date'),
+        fetchMenuOverrides(),
+      ]).then(([{ data, error }, overrides]) => {
+        const closedDates = !error && data ? data.map((row) => row.date as string) : [];
 
-      // generateUpcomingSchedules は休業日・締切済みの日も含めて
-      // 返すので、実際に予約できる最初の1件を選ぶ。
-      nextDayRef.current =
-        generateUpcomingSchedules(closedDates, overrides).find((s) => s.isAvailable) ?? null;
-    });
+        // generateUpcomingSchedules は休業日・締切済みの日も含めて
+        // 返すので、実際に予約できる最初の1件を選ぶ。
+        nextDayRef.current =
+          generateUpcomingSchedules(closedDates, overrides).find((s) => s.isAvailable) ?? null;
+      });
+    }
 
     // データの読み込みを待たず、決まった時間で次へ進む。
     // 通信が遅い・失敗した場合でもスプラッシュに留まり続けないようにするため。
