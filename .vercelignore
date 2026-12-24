@@ -1,0 +1,31 @@
+# Vercel にアップロードしないもの。
+# 秘密情報の流出防止と、アップロード量を減らすため。
+
+# 環境変数（Vercel側で設定するのでアップロード不要。
+# うっかり秘密鍵を上げないよう明示的に除外する）
+.env
+.env.*
+
+# 開発用HTTPSの自己署名証明書。秘密鍵が入っているので絶対に上げない
+certificates
+
+# ビルド成果物・依存（Vercel側で作られる）
+.next
+node_modules
+
+# アプリの動作に使わない資料・試作HTML
+doc
+sample
+
+# 開発中の確認用ページと、献立に未登録の写真。
+# 公開URLに置く必要がないので上げない。
+public/images-preview.html
+public/images/candidates
+
+# 加工前の元写真（1枚3〜5MBある）。加工後の public/images/ だけあれば動く。
+# ※ public/ 直下にワイルドカードを書くと wood.jpg などを巻き込む恐れがあるため、
+#   元写真は public の外（photos-src/）に置いてフォルダごと除外している。
+photos-src
+
+# ローカルの作業ファイル
+*.tsbuildinfo

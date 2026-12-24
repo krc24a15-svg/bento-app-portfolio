@@ -1,0 +1,1295 @@
+@import "tailwindcss";
+
+/* ----------------------------------
+   1. カスタムカラー（テーマ変数）の定義
+
+   ここで作ったトークンは Tailwind のユーティリティになる。
+     bg-theme-bg / border-theme-main / text-theme-light ...
+   すべて「静的なクラス名」なので、必ず生成される。
+   （`border-${変数}` のような動的なクラス名は Tailwind が
+     ソースを文字列走査する都合で生成されないので使わないこと）
+   ---------------------------------- */
+@theme {
+  --color-theme-bg: var(--bg-primary);
+  --color-theme-card: var(--card-bg);
+  --color-theme-border: var(--border-color);
+  --color-theme-main: var(--accent-main);
+  --color-theme-light: var(--accent-light);
+  --color-theme-muted: var(--text-muted);
+  --color-theme-btn-text: var(--btn-text);
+}
+
+/* ----------------------------------
+   2. 四季ごとのパレット＋素材
+
+   色だけでなく「背景写真・季節の漢字・英字ラベル」も CSS 変数で持つ。
+   こうすると各ページに季節判定のロジックが一切要らなくなり、
+   <html data-theme="..."> を差し替えるだけで全ページの見た目が変わる。
+   ---------------------------------- */
+
+/* デフォルト：秋（Amber / Stone ベース） */
+:root,
+[data-theme='autumn'] {
+  --bg-primary: #0c0a09;
+  /* stone-950 */
+  --card-bg: rgba(28, 25, 23, 0.9);
+  --border-color: rgba(120, 53, 15, 0.4);
+  --accent-main: #f59e0b;
+  /* amber-500 */
+  --accent-light: #fef3c7;
+  /* amber-100 */
+  --text-muted: #a8a29e;
+  --btn-bg: linear-gradient(to right, #b45309, #d97706, #92400e);
+  --btn-text: #0c0a09;
+
+  --season-kanji: '秋';
+  --season-label: 'AUTUMN';
+  --season-word: '実り';
+}
+
+/* 春（Rose / 桜風） */
+[data-theme='spring'] {
+  --bg-primary: #12080e;
+  /* 深い桜夜 */
+  --card-bg: rgba(30, 15, 24, 0.9);
+  --border-color: rgba(190, 18, 60, 0.4);
+  --accent-main: #fb7185;
+  /* 桜ピンク */
+  --accent-light: #ffe4e6;
+  --text-muted: #fda4af;
+  --btn-bg: linear-gradient(to right, #e11d48, #f43f5e, #be123c);
+  --btn-text: #ffffff;
+
+  --season-kanji: '春';
+  --season-label: 'SPRING';
+  --season-word: '芽吹き';
+}
+
+/* 夏（Slate / Cyan 涼夜風） */
+[data-theme='summer'] {
+  --bg-primary: #020617;
+  /* 深夜の紺 */
+  --card-bg: rgba(15, 23, 42, 0.9);
+  --border-color: rgba(14, 116, 144, 0.4);
+  --accent-main: #06b6d4;
+  /* 涼しげな水色 */
+  --accent-light: #cff4fc;
+  --text-muted: #94a3b8;
+  --btn-bg: linear-gradient(to right, #0891b2, #06b6d4, #0e7490);
+  --btn-text: #020617;
+
+  --season-kanji: '夏';
+  --season-label: 'SUMMER';
+  --season-word: '涼';
+}
+
+/* 冬（Zinc / Orange 暖炉風） */
+[data-theme='winter'] {
+  --bg-primary: #09090b;
+  /* 霜色 */
+  --card-bg: rgba(24, 24, 27, 0.9);
+  --border-color: rgba(194, 65, 12, 0.4);
+  --accent-main: #f97316;
+  /* 暖炉の橙 */
+  --accent-light: #ffedd5;
+  --text-muted: #a1a1aa;
+  --btn-bg: linear-gradient(to right, #c2410c, #ea580c, #9a3412);
+  --btn-text: #ffffff;
+
+  --season-kanji: '冬';
+  --season-label: 'WINTER';
+  --season-word: '灯';
+}
+
+/* ----------------------------------
+   3. 季節ものを使うためのユーティリティ
+
+   Tailwind のクラスでは表現しづらいもの（背景画像・擬似要素の文字）だけ
+   ここに用意する。各ページからはクラス名を付けるだけで使える。
+   ---------------------------------- */
+
+/* 季節のグラデーションボタン地 */
+.bg-season-btn {
+  background-image: var(--btn-bg);
+}
+
+/* 季節の漢字（春/夏/秋/冬）を流し込む */
+.season-kanji::before {
+  content: var(--season-kanji);
+}
+
+/* 季節の英字ラベル（SPRING/SUMMER/...）を流し込む */
+.season-label::before {
+  content: var(--season-label);
+}
+
+/* 季節をひとことで表す語（芽吹き/涼/実り/灯） */
+.season-word::before {
+  content: var(--season-word);
+}
+
+/* ----------------------------------
+   4. 登場アニメーション
+
+   下から浮き上がってくる動き。要素ごとに開始を少しずつ遅らせると、
+   順番に立ち上がって見えて、画面が「組み上がる」印象になる。
+   遅延は style={{ animationDelay: '...' }} で個別に指定する。
+
+   both を付けているのは、開始前の状態（透明・下にずれた位置）を
+   保持させるため。これが無いと遅延中だけ完成形が見えてしまう。
+   ---------------------------------- */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.rise-in {
+  animation: rise-in 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 中央のカードだけ、わずかに拡大しながら出して奥行きを出す */
+@keyframes rise-in-card {
+  from {
+    opacity: 0;
+    transform: translateY(36px) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.rise-in-card {
+  animation: rise-in-card 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 背景をゆっくり引いていく。動きの主張は最小限に。 */
+@keyframes bg-settle {
+  from {
+    transform: scale(1.08);
+  }
+
+  to {
+    transform: scale(1);
+  }
+}
+
+.bg-settle {
+  animation: bg-settle 2.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 「はじめる」を静かに呼吸させて、押す場所だと分かるようにする */
+@keyframes breathe {
+
+  0%,
+  100% {
+    box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.55);
+  }
+
+  50% {
+    box-shadow: 0 16px 40px -8px rgba(255, 255, 255, 0.22);
+  }
+}
+
+.breathe {
+  animation: breathe 3.6s ease-in-out infinite;
+}
+
+/* 動きを減らす設定にしている利用者には出さない。
+   乗り物酔いのような症状が出る人がいるため。 */
+@media (prefers-reduced-motion: reduce) {
+
+  .rise-in,
+  .rise-in-card,
+  .bg-settle,
+  .breathe {
+    animation: none;
+  }
+}
+
+/* ----------------------------------
+   5. 料理写真の見え方の補正
+
+   蛍光灯の下で撮った弁当の写真は、青みが強く・彩度が低く・
+   のっぺりして見えがち。それを撮影し直さずに補正する。
+
+   数値の意味（触るならここだけ変えれば全カードに効く）:
+     saturate  彩度。上げると野菜や肉の色が鮮やかになる
+     contrast  明暗差。上げると立体感が出る
+     brightness 明るさ
+     sepia+hue-rotate わずかに暖色へ寄せる（食欲色の暖かみ）
+   やり過ぎると嘘くさくなるので、いずれも控えめにしてある。
+   ---------------------------------- */
+.food-photo {
+  filter: saturate(1.18) contrast(1.08) brightness(1.03) sepia(0.06);
+}
+
+/* 上を明るく・下を締めると、平面的な写真に奥行きが出る */
+.food-photo-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom, rgba(255, 240, 210, 0.1), transparent 45%),
+    radial-gradient(ellipse at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.28));
+}
+
+/* ----------------------------------
+   6. 新メニュー画面（/menu2）の世界
+
+   暗い空間に地平線があり、弁当だけが浮いて光っている、という絵。
+   色は季節ごとの --accent-main を使うので、春夏秋冬は
+   壁紙ではなく「光の色」として表れる。
+   ---------------------------------- */
+
+/* 空と床。地平線のところだけ明るく光らせる。 */
+.space-stage {
+  /* 空間そのものの色。季節のアクセント色とは別に、
+     藍色を土台に置くことで暗く沈んだ雰囲気を作る。
+     アクセント色は光の色としてこの上に乗る。 */
+  --space-indigo: #3d4bb8;
+  --space-ink: #070a18;
+
+  background:
+    /* 空間に薄く漂う藍 */
+    radial-gradient(120% 70% at 50% 46%, rgba(61, 75, 184, 0.22) 0%, transparent 58%),
+    /* 季節の色はごく薄く */
+    radial-gradient(140% 55% at 50% 50%,
+      color-mix(in srgb, var(--accent-main) 8%, transparent) 0%,
+      transparent 50%),
+    linear-gradient(to bottom,
+      #01020a 0%,
+      #050818 38%,
+      #7c88c4 49.3%,
+      #dfe4ff 50%,
+      #1b2245 50.8%,
+      #0c1128 64%,
+      #03050f 100%);
+}
+
+/* ----------------------------------
+   奥行2 の方向：純黒の宇宙にネオンの線画が浮かぶ
+
+   地平線も塗りの床も持たず、暗闇に細い光の線だけを置く。
+   面ではなく線で空間を描くので、黒が深いほど効く。
+   ---------------------------------- */
+.void-stage {
+  background: #000000;
+}
+
+/* 空間そのものが前へ進んでいる状態を作る。
+   星と輪を3D空間の奥に置き、手前へ通り抜けさせる。
+   遠近計算に任せるので、外へ広がる動きも加速も自然に付く。 */
+.void-3d {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  perspective: 520px;
+  perspective-origin: 50% 44%;
+}
+
+.void-star {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: 2px;
+  height: 2px;
+  margin: -1px 0 0 -1px;
+  border-radius: 999px;
+  background: #ffffff;
+  animation: star-fly linear infinite;
+}
+
+@keyframes star-fly {
+  0% {
+    transform: translate3d(var(--x), var(--y), -2300px);
+    opacity: 0;
+  }
+
+  12% {
+    opacity: 0.9;
+  }
+
+  88% {
+    opacity: 0.9;
+  }
+
+  100% {
+    transform: translate3d(var(--x), var(--y), 340px);
+    opacity: 0;
+  }
+}
+
+/* 床の上に立って、奥から手前へ流れてくる板。
+   イメージ6のように、板と床への映り込みが対になっている。
+   脇を板が通り過ぎることで、前へ進んでいるのが分かる。 */
+.void-panel {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: 150px;
+  height: 230px;
+  margin: -230px 0 0 -75px;
+  /* 下端が床（top:44%）に接するように置く */
+  border: 1px solid color-mix(in srgb, var(--accent-main) 55%, #ffffff);
+  background: linear-gradient(to bottom,
+      color-mix(in srgb, var(--accent-main) 10%, transparent),
+      transparent 60%);
+  box-shadow: 0 0 18px -8px color-mix(in srgb, var(--accent-main) 70%, transparent);
+  /* 板ごとに向きを変える。正面を向いた板が並ぶだけだと平面的に見える。 */
+  transform-style: preserve-3d;
+  animation: panel-fly linear infinite;
+}
+
+/* 床への映り込み。板の真下に反転した像を置く。 */
+.void-panel::after {
+  content: '';
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  top: 100%;
+  height: 100%;
+  border: inherit;
+  background: inherit;
+  transform: scaleY(-1);
+  opacity: 0.35;
+  -webkit-mask-image: linear-gradient(to top, transparent 30%, #000 100%);
+  mask-image: linear-gradient(to top, transparent 30%, #000 100%);
+}
+
+@keyframes panel-fly {
+  0% {
+    transform: translate3d(var(--x), 0, -2400px) rotateY(var(--ry, 0deg));
+    opacity: 0;
+  }
+
+  16% {
+    opacity: 0.75;
+  }
+
+  84% {
+    opacity: 0.65;
+  }
+
+  100% {
+    transform: translate3d(var(--x), 0, 360px) rotateY(var(--ry, 0deg));
+    opacity: 0;
+  }
+}
+
+/* 板が立っている床。反射しているように見せるための薄い面。 */
+.void-floor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 44%;
+  bottom: 0;
+  pointer-events: none;
+  background: linear-gradient(to bottom,
+      color-mix(in srgb, var(--accent-main) 14%, transparent) 0%,
+      rgba(255, 255, 255, 0.04) 6%,
+      transparent 55%);
+}
+
+/* 奥に傾いて回るワイヤーの盤。
+   同心円と放射線を重ねた線画を、寝かせて回している。 */
+.wire-disc-space {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  perspective: 620px;
+  perspective-origin: 50% 40%;
+}
+
+.wire-disc {
+  position: absolute;
+  left: 50%;
+  top: 64%;
+  width: 260vmax;
+  height: 260vmax;
+  transform-origin: 50% 50%;
+  background-image:
+    /* 同心円 */
+    repeating-radial-gradient(circle at 50% 50%,
+      transparent 0 66px,
+      color-mix(in srgb, var(--accent-main) 75%, transparent) 66px 67px),
+    /* 放射線 */
+    repeating-conic-gradient(from 0deg at 50% 50%,
+      color-mix(in srgb, var(--accent-main) 60%, transparent) 0deg 0.16deg,
+      transparent 0.16deg 6deg);
+  -webkit-mask-image: radial-gradient(closest-side,
+      rgba(0, 0, 0, 0.15) 4%,
+      #000 18%,
+      rgba(0, 0, 0, 0.45) 38%,
+      transparent 62%);
+  mask-image: radial-gradient(closest-side,
+      rgba(0, 0, 0, 0.15) 4%,
+      #000 18%,
+      rgba(0, 0, 0, 0.45) 38%,
+      transparent 62%);
+  animation: disc-turn 90s linear infinite;
+}
+
+@keyframes disc-turn {
+  from {
+    transform: translate(-50%, -50%) rotateX(74deg) rotate(0deg);
+  }
+
+  to {
+    transform: translate(-50%, -50%) rotateX(74deg) rotate(360deg);
+  }
+}
+
+/* 盤のにじみ。線画を光らせるための加算レイヤー。 */
+.wire-disc-bloom {
+  filter: blur(7px);
+  opacity: 0.55;
+  mix-blend-mode: screen;
+}
+
+/* 上空にもう一枚、逆回転の盤を置いて空間を挟む */
+.wire-disc-top {
+  top: -18%;
+  animation-name: disc-turn-top;
+  animation-duration: 120s;
+  opacity: 0.4;
+}
+
+@keyframes disc-turn-top {
+  from {
+    transform: translate(-50%, -50%) rotateX(-72deg) rotate(360deg);
+  }
+
+  to {
+    transform: translate(-50%, -50%) rotateX(-72deg) rotate(0deg);
+  }
+}
+
+/* 奥へ続く床。
+   地平線に向かって収束する格子を手前へ流し、前進している感覚を作る。
+   平面のまま線を動かしても「下に落ちている」ようにしか見えないので、
+   遠近（perspective）を付けて床を寝かせているのが要点。 */
+.floor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  bottom: 0;
+  overflow: hidden;
+  perspective: 220px;
+  perspective-origin: 50% 0%;
+  pointer-events: none;
+  /* 地平線に近いほど薄くして、遠くが霞んで見えるようにする */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 100%);
+}
+
+.floor-grid {
+  position: absolute;
+  left: -60%;
+  right: -60%;
+  top: 0;
+  height: 420%;
+  transform-origin: 50% 0%;
+  /* 奥行き方向は季節の色、横線は藍。
+     床を藍に寄せることで、空間全体が沈んだ色になる。 */
+  background-image:
+    repeating-linear-gradient(to right,
+      color-mix(in srgb, var(--accent-main) 42%, transparent) 0 1px,
+      transparent 1px 90px),
+    repeating-linear-gradient(to bottom, rgba(124, 140, 232, 0.55) 0 1px, transparent 1px 90px);
+  animation: floor-run 3.4s linear infinite;
+}
+
+/* 90px ごとの格子を 90px 動かすと、継ぎ目なく無限に続く */
+@keyframes floor-run {
+  from {
+    transform: rotateX(80deg) translateY(0);
+  }
+
+  to {
+    transform: rotateX(80deg) translateY(90px);
+  }
+}
+
+/* 地平線から現れ、左右に広がりながら通り過ぎていく柱。
+   これが「自分が前へ進んでいる」感覚の正体。
+   景色が流れるだけでは足りず、脇を通過するものが要る。
+
+   平面で近似せず、実際に3D空間へ置いて奥から手前へ動かしている。
+   そうすると「近づくほど速く」「外側へ広がる」「大きくなる」が
+   すべてブラウザの遠近計算で自然に付いてくる。 */
+.depth-space {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  perspective: 300px;
+  perspective-origin: 50% 46%;
+}
+
+.pillar {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 4px;
+  height: 150px;
+  margin-left: -2px;
+  /* 上は白く、下にいくほど藍に沈む。床の色と馴染ませる。 */
+  background: linear-gradient(to bottom,
+      rgba(255, 255, 255, 0),
+      #dfe4ff 28%,
+      #6472d8 72%,
+      rgba(61, 75, 184, 0.5) 100%);
+  animation: pillar-approach linear infinite;
+}
+
+/* -2400px（遥か奥）から 300px（カメラの後ろ）まで通り抜ける */
+@keyframes pillar-approach {
+  0% {
+    transform: translate3d(var(--x), 0, -2400px);
+    opacity: 0;
+  }
+
+  10% {
+    opacity: 0.85;
+  }
+
+  82% {
+    opacity: 0.85;
+  }
+
+  100% {
+    transform: translate3d(var(--x), 0, 300px);
+    opacity: 0;
+  }
+}
+
+/* 奥から湧いて、手前を通り抜けていく光の輪。
+   前進感は「景色が流れること」より「何かを通過すること」で強く出る。
+   等速で近づく物体は、見た目には加速しながら大きくなるので、
+   スケールの変化に ease-in を効かせている。 */
+@keyframes gate-pass {
+  0% {
+    transform: translate(-50%, -50%) scale(0.03);
+    opacity: 0;
+  }
+
+  14% {
+    opacity: 0.55;
+  }
+
+  72% {
+    opacity: 0.3;
+  }
+
+  100% {
+    transform: translate(-50%, -50%) scale(7);
+    opacity: 0;
+  }
+}
+
+.gate {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 58vmin;
+  height: 58vmin;
+  border-radius: 26%;
+  border: 1px solid color-mix(in srgb, var(--accent-main) 65%, transparent);
+  box-shadow:
+    0 0 26px -8px color-mix(in srgb, var(--accent-main) 80%, transparent),
+    inset 0 0 26px -10px color-mix(in srgb, var(--accent-main) 60%, transparent);
+  animation: gate-pass cubic-bezier(0.5, 0, 0.9, 0.42) infinite;
+  pointer-events: none;
+}
+
+/* 浮遊感。上下に揺れながら、わずかに前後もする。
+   奥行き方向にも動くことで、止まった板ではなく
+   空間の中に浮いているものとして見える。 */
+@keyframes card-float {
+
+  0%,
+  100% {
+    transform: translateY(0) translateZ(-24px);
+  }
+
+  50% {
+    transform: translateY(-10px) translateZ(24px);
+  }
+}
+
+.card-float {
+  animation: card-float 6s ease-in-out infinite;
+}
+
+/* 枠が光っている状態 */
+.glow-frame {
+  border: 1px solid color-mix(in srgb, var(--accent-main) 55%, transparent);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+    0 0 22px -6px color-mix(in srgb, var(--accent-main) 75%, transparent),
+    0 0 60px -12px color-mix(in srgb, var(--accent-main) 45%, transparent);
+}
+
+/* 【光の作り方について】
+   box-shadow で輪郭のまわりに色を置くやり方は、光ではなく
+   「縁取り」に見えてしまう。実際の光は、明るい部分そのものが
+   にじんで周囲に溢れ出す現象なので、
+     ① 元の絵をぼかした複製を後ろに置く
+     ② 加算合成（screen）で重ねる
+   という作り方をしている。以下の .bloom-* がその仕組み。 */
+
+/* 光源そのもの。消失点に強い光を置き、空間全体を照らす理由を作る。 */
+.core-glow {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 86vmin;
+  height: 86vmin;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  mix-blend-mode: screen;
+  /* 芯は白、外側は藍へ。季節の色は中間にわずかに挟む。 */
+  background: radial-gradient(closest-side,
+      #ffffff 0%,
+      #cdd5ff 8%,
+      color-mix(in srgb, var(--accent-main) 55%, #6472d8) 20%,
+      rgba(61, 75, 184, 0.55) 36%,
+      transparent 66%);
+  filter: blur(28px);
+  animation: core-breathe 6s ease-in-out infinite;
+}
+
+@keyframes core-breathe {
+
+  0%,
+  100% {
+    opacity: 0.7;
+    transform: translate(-50%, -50%) scale(1);
+  }
+
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+}
+
+/* 地平線に沿って走る、細く鋭い光の芯。
+   細い芯＋広いにじみの二段構えが、光らしさの要。 */
+.horizon-glow {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  top: 46%;
+  height: 3px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background: linear-gradient(to right,
+      transparent,
+      #ffffff 20%,
+      #ffffff 80%,
+      transparent);
+  box-shadow: none;
+  filter: blur(1px);
+  opacity: 0.9;
+}
+
+.horizon-glow::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 18vh;
+  transform: translateY(-50%);
+  background: linear-gradient(to right,
+      transparent,
+      color-mix(in srgb, var(--accent-main) 45%, #6472d8) 25%,
+      color-mix(in srgb, var(--accent-main) 45%, #6472d8) 75%,
+      transparent);
+  filter: blur(32px);
+  opacity: 0.5;
+  animation: horizon-breathe 5s ease-in-out infinite;
+}
+
+@keyframes horizon-breathe {
+
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+
+  50% {
+    opacity: 0.7;
+  }
+}
+
+/* 光る線でできた枠。
+   芯の線を1本引き、その複製をぼかして加算で重ねることで、
+   線そのものが発光しているように見せる。 */
+.neon-frame {
+  position: absolute;
+  inset: -10px;
+  border-radius: 12px;
+  pointer-events: none;
+}
+
+.neon-frame::before,
+.neon-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1.5px solid #ffffff;
+}
+
+/* 芯。細くはっきりした白い線。 */
+.neon-frame::before {
+  mix-blend-mode: screen;
+}
+
+/* にじみ。同じ線をぼかして加算で重ねる。 */
+.neon-frame::after {
+  border-width: 3px;
+  border-color: #ffffff;
+  filter: blur(10px);
+  mix-blend-mode: screen;
+  animation: neon-breathe 4s ease-in-out infinite;
+}
+
+@keyframes neon-breathe {
+
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+/* 枠の一辺を走り抜ける光。一定間隔で一瞬だけ走る。 */
+.neon-sweep {
+  position: absolute;
+  inset: -10px;
+  border-radius: 12px;
+  pointer-events: none;
+  overflow: hidden;
+  mix-blend-mode: screen;
+}
+
+.neon-sweep::before {
+  content: '';
+  position: absolute;
+  top: -60%;
+  left: -30%;
+  width: 40%;
+  height: 220%;
+  background: linear-gradient(100deg,
+      transparent,
+      rgba(255, 255, 255, 0.85) 45%,
+      rgba(255, 255, 255, 0.95) 50%,
+      transparent);
+  filter: blur(6px);
+  animation: neon-sweep-run 4.5s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+}
+
+@keyframes neon-sweep-run {
+
+  0%,
+  62% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+
+  66% {
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateX(420%);
+    opacity: 0;
+  }
+}
+
+/* 思い浮かべている中身を入れる吹き出し。
+   雲形にすると絵本寄りになるので、角の丸い楕円にして
+   世界観（直線と光）から浮かないようにしている。 */
+.bubble {
+  border: 2px solid #ffffff;
+  border-radius: 46% 54% 50% 50% / 52% 48% 52% 48%;
+  background: rgba(8, 10, 24, 0.72);
+  backdrop-filter: blur(6px);
+  box-shadow:
+    0 0 8px rgba(255, 255, 255, 0.5),
+    0 0 26px -4px rgba(255, 255, 255, 0.35),
+    0 0 60px -10px color-mix(in srgb, var(--accent-main) 60%, transparent),
+    inset 0 0 26px -10px rgba(255, 255, 255, 0.5);
+  animation: bubble-drift 7s ease-in-out infinite;
+}
+
+@keyframes bubble-drift {
+
+  0%,
+  100% {
+    transform: translateY(0) rotate(-0.6deg);
+  }
+
+  50% {
+    transform: translateY(-8px) rotate(0.6deg);
+  }
+}
+
+/* 吹き出しから人の頭へ続く小さな泡 */
+.bubble-dot {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  background: rgba(8, 10, 24, 0.72);
+  box-shadow:
+    0 0 6px rgba(255, 255, 255, 0.45),
+    0 0 18px -4px color-mix(in srgb, var(--accent-main) 60%, transparent);
+}
+
+/* 空間の奥から手前へ飛んできて、所定の位置に着く。
+   到着位置（--tz など）を要素ごとに変えて、
+   奥行きの違う場所に並べる。 */
+@keyframes fly-in-deep {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--tx, 0), var(--ty, 0), -1900px) rotateY(var(--ry, 0deg));
+  }
+
+  50% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 1;
+    transform: translate3d(var(--tx, 0), var(--ty, 0), var(--tz, 0px)) rotateY(var(--ry, 0deg));
+  }
+}
+
+.fly-in {
+  animation: fly-in-deep 1.15s cubic-bezier(0.16, 0.84, 0.3, 1) both;
+}
+
+/* スマホ用の下端の余白。
+   iPhone のホームバーに操作ボタンが重なるのを防ぐ。 */
+.safe-bottom {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);
+}
+
+/* 角ばった、白くまぶしい枠。
+   細い白線を芯にして、外側と内側の両方へにじませる。
+   丸みを付けないぶん線の直線性が出るので、光の強さが際立つ。 */
+.edge-frame {
+  border: 1px solid #ffffff;
+  box-shadow:
+    0 0 5px rgba(255, 255, 255, 0.9),
+    0 0 16px -1px rgba(255, 255, 255, 0.6),
+    0 0 38px -6px color-mix(in srgb, var(--accent-main) 55%, transparent),
+    inset 0 0 14px -6px rgba(255, 255, 255, 0.75);
+}
+
+/* 少し控えめな版。囲むものが多いと白が飽和するので使い分ける。 */
+.edge-frame-soft {
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow:
+    0 0 4px rgba(255, 255, 255, 0.5),
+    0 0 14px -4px rgba(255, 255, 255, 0.35);
+}
+
+/* 弁当の輪郭を光らせる。
+   drop-shadow は画像の透明度に沿うので、四角い枠ではなく
+   弁当そのものの形に光が回る。切り抜き画像だからできる表現。 */
+/* 弁当そのものを光源として扱う。
+   同じ画像をぼかした複製を背後に2枚重ね、加算合成する。
+   料理の明るい部分（衣・ご飯・ソースの照り）がそのまま
+   にじみ出すので、縁取りではなく本物の発光に見える。 */
+.bloom-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+/* 遠くまで届く広いにじみ */
+.bloom-far {
+  filter: blur(30px) saturate(2.2) brightness(1.5);
+  opacity: 0.6;
+  animation: bloom-breathe 4.5s ease-in-out infinite;
+}
+
+/* 輪郭寄りの締まったにじみ */
+.bloom-near {
+  filter: blur(9px) saturate(1.7) brightness(1.35);
+  opacity: 0.55;
+}
+
+@keyframes bloom-breathe {
+
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+
+  50% {
+    opacity: 0.78;
+  }
+}
+
+/* 本体。ネオンの照り返しとして左右から青と赤紫を当てる。 */
+.bento-main {
+  /* 左から藍、右から赤紫。暗い空間に置いたときの照り返し。
+     以前は水色が明るすぎて浮いていたので藍に寄せた。 */
+  filter:
+    contrast(1.14) saturate(1.15) drop-shadow(-8px 0 14px rgba(76, 94, 220, 0.6)) drop-shadow(8px 0 12px rgba(186, 64, 214, 0.38)) drop-shadow(0 26px 30px rgba(0, 0, 0, 0.9));
+}
+
+/* 浮き上がって見える文字。
+   はっきりした影を近くに、柔らかい影を遠くに置くと、
+   面から持ち上がっているように見える。 */
+.lift-text {
+  text-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.9),
+    0 3px 2px rgba(0, 0, 0, 0.8),
+    0 10px 20px rgba(0, 0, 0, 0.65);
+}
+
+/* 後ろから光が差している文字。
+   にじみを近い順に3段重ねる。手前ほど白く狭く、
+   遠いほど色が付いて広がるようにすると、
+   文字そのものが光っているように見える。 */
+.lit-text {
+  color: #ffffff;
+  /* イメージ7の文字は色が乗らず、白い光でにじんでいる。
+     アクセント色は最も外側にわずかに置く程度にとどめる。 */
+  text-shadow:
+    0 0 1px rgba(255, 255, 255, 1),
+    0 0 8px rgba(255, 255, 255, 0.75),
+    0 0 22px rgba(255, 255, 255, 0.4),
+    0 0 52px color-mix(in srgb, var(--accent-main) 40%, transparent),
+    0 2px 6px rgba(0, 0, 0, 0.95);
+}
+
+/* 文字の背後から差し込む光。
+   中心から均等に出すと星形の安っぽい光になる。
+   実際の逆光は光源が片側にあり、そこから扇状に広がって、
+   筋の太さもばらつく。その2点を作り込んでいる。 */
+.lit-rays {
+  position: relative;
+  isolation: isolate;
+}
+
+/* 背景から文字を切り離すための、後ろの暗がり */
+.lit-rays::after {
+  content: '';
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  top: -40%;
+  bottom: -40%;
+  z-index: -2;
+  pointer-events: none;
+  background: radial-gradient(60% 55% at 40% 50%,
+      rgba(0, 0, 0, 0.75) 0%,
+      rgba(0, 0, 0, 0.45) 45%,
+      transparent 78%);
+}
+
+.lit-rays::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 250%;
+  height: 620%;
+  transform: translate(-6%, -50%);
+  z-index: -1;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  /* 光源は左寄り。角度の幅をばらして、太い筋と細い筋を混ぜる。 */
+  background: repeating-conic-gradient(from -26deg at 7% 50%,
+      rgba(255, 255, 255, 0.4) 0deg 0.7deg,
+      transparent 0.7deg 3.4deg,
+      rgba(255, 255, 255, 0.22) 3.4deg 4.4deg,
+      transparent 4.4deg 6.1deg,
+      rgba(255, 255, 255, 0.3) 6.1deg 6.6deg,
+      transparent 6.6deg 10.5deg);
+  -webkit-mask-image: radial-gradient(75% 62% at 7% 50%,
+      #000 0%,
+      rgba(0, 0, 0, 0.55) 32%,
+      transparent 74%);
+  mask-image: radial-gradient(75% 62% at 7% 50%,
+      #000 0%,
+      rgba(0, 0, 0, 0.55) 32%,
+      transparent 74%);
+  filter: blur(3px);
+  opacity: 0.6;
+  animation: lit-rays-drift 9s ease-in-out infinite;
+}
+
+/* 光源が揺れている程度の動き。回転させると不自然になる。 */
+@keyframes lit-rays-drift {
+
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: translate(-6%, -50%) rotate(-1.2deg);
+  }
+
+  50% {
+    opacity: 0.72;
+    transform: translate(-6%, -50%) rotate(1.2deg);
+  }
+}
+
+/* 価格など、アクセント色で光らせたい文字 */
+.lift-text-glow {
+  text-shadow:
+    0 0 3px color-mix(in srgb, var(--accent-main) 40%, #ffffff),
+    0 0 16px color-mix(in srgb, var(--accent-main) 85%, transparent),
+    0 0 44px color-mix(in srgb, var(--accent-main) 55%, transparent),
+    0 2px 5px rgba(0, 0, 0, 0.9);
+}
+
+/* 日付タブ。角を斜めに落として計器盤のように見せる。
+   clip-path は影まで切ってしまうので、光は外側の枠に持たせている。 */
+.hud-tab {
+  position: relative;
+  border-radius: 2px;
+}
+
+.hud-tab-inner {
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.1em;
+}
+
+.hud-tab-active {
+  box-shadow:
+    0 0 14px -2px color-mix(in srgb, var(--accent-main) 80%, transparent),
+    0 0 34px -6px color-mix(in srgb, var(--accent-main) 55%, transparent);
+}
+
+/* 床への映り込み。イメージ8のように、下に伸びる影として見せる。
+   上（弁当に近い側）を濃く、下にいくほど消す。 */
+.reflection {
+  transform: scaleY(-1);
+  opacity: 0.5;
+  filter: blur(3px) saturate(0.6) brightness(0.6);
+  /* 反転しているので、画面上では「上（弁当に近い側）」が
+     この指定の下端にあたる。弁当際だけ濃く残す。 */
+  -webkit-mask-image: linear-gradient(to top, transparent 55%, rgba(0, 0, 0, 0.8) 100%);
+  mask-image: linear-gradient(to top, transparent 55%, rgba(0, 0, 0, 0.8) 100%);
+}
+
+/* 床に落ちる接地影。これが無いと弁当が宙に浮いたままに見える。
+   広げすぎると輪郭がぼやけるので、弁当の幅より内側に収める。 */
+.ground-shadow {
+  position: absolute;
+  left: 24%;
+  right: 24%;
+  bottom: 1%;
+  height: 4%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side,
+      rgba(0, 0, 0, 0.8),
+      rgba(0, 0, 0, 0.3) 60%,
+      transparent 100%);
+  filter: blur(5px);
+  pointer-events: none;
+}
+
+/* 弁当が並ぶ3Dトンネル。
+   奥行き方向に等間隔で置き、カメラが前へ進み続ける。
+   perspective を小さめにすると、近づいたときの迫り方が強くなる。 */
+.tunnel {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  perspective: 760px;
+  perspective-origin: 50% 44%;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.tunnel-item {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: min(74vw, 330px);
+  will-change: transform, opacity;
+}
+
+/* 画面そのものを奥行きのある空間として扱う。
+   背景だけを動かしても「見ているものが流れている」だけになる。
+   弁当自体が奥から手前へ来ることで、はじめて自分が進んでいる感覚になる。 */
+.stage-3d {
+  perspective: 1000px;
+  perspective-origin: 50% 42%;
+}
+
+/* 消失点の奥から手前へ飛んでくる */
+@keyframes arrive-from-depth {
+  from {
+    opacity: 0;
+    transform: translateZ(-1100px);
+  }
+
+  45% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 1;
+    transform: translateZ(0);
+  }
+}
+
+.arrive {
+  animation: arrive-from-depth 0.55s cubic-bezier(0.16, 0.84, 0.3, 1) both;
+}
+
+/* 日付を変えたときは、空間ごと横へ移動して別の場所に着いた感じにする */
+@keyframes travel-side {
+  from {
+    opacity: 0;
+    transform: translateZ(-700px) translateX(var(--from, 50%)) rotateY(var(--rot, -14deg));
+  }
+
+  to {
+    opacity: 1;
+    transform: translateZ(0) translateX(0) rotateY(0deg);
+  }
+}
+
+.travel {
+  animation: travel-side 0.62s cubic-bezier(0.16, 0.84, 0.3, 1) both;
+  transform-style: preserve-3d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .pillar,
+  .void-star,
+  .void-panel,
+  .wire-disc,
+  .gate,
+  .floor-grid,
+  .card-float,
+  .bubble,
+  .fly-in,
+  .bloom-far,
+  .core-glow,
+  .lit-rays::before,
+  .horizon-glow::after,
+  .neon-frame::after,
+  .neon-sweep::before,
+  .arrive,
+  .travel {
+    animation: none;
+  }
+
+  /* 止まった柱が散らばって見えるだけになるので、まとめて隠す */
+  .depth-space {
+    display: none;
+  }
+}
+
+/* 左右2分割のレイアウト。
+   ・横に倒したスマホ（orientation だけで判定すると PC の横長ウィンドウも
+     入ってしまうので、画面の高さにも上限を付けて端末に限定している）
+   ・/menu2/wide のように向きに関係なく固定したい場合（.is-wide） */
+@media (orientation: landscape) and (max-height: 600px) {
+  .stage-layout {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    align-items: center;
+    column-gap: 1rem;
+  }
+
+  .stage-header {
+    grid-column: 1 / -1;
+    padding-top: 0.5rem;
+  }
+
+  /* 操作方法の説明は、横向きだと場所を食うので隠す */
+  .stage-hint {
+    display: none;
+  }
+
+  .stage-info {
+    text-align: left;
+    padding-bottom: 0.75rem;
+  }
+
+  .stage-info .stage-center {
+    justify-content: flex-start;
+  }
+}
+
+.stage-layout.is-wide {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  align-items: center;
+  column-gap: 2rem;
+}
+
+.stage-layout.is-wide .stage-header {
+  grid-column: 1 / -1;
+  padding-top: 1rem;
+}
+
+.stage-layout.is-wide .stage-hint {
+  display: none;
+}
+
+.stage-layout.is-wide .stage-info {
+  text-align: left;
+  padding-bottom: 1rem;
+}
+
+.stage-layout.is-wide .stage-info .stage-center {
+  justify-content: flex-start;
+}
+
+/* ----------------------------------
+   7. 印刷用
+
+   管理画面（FAX送信票・号館別仕分け票）を紙に出すとき、
+   操作用のヘッダーやタブは要らないので .no-print で消す。
+   ---------------------------------- */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  /* 濃い背景のままだとインクを食うので白地にする */
+  body {
+    background: #fff;
+  }
+
+  /* 号館ごとのカードがページ途中で分断されないようにする */
+  .print-block {
+    break-inside: avoid;
+  }
+}
