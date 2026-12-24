@@ -7,6 +7,27 @@ import { isOrderable } from '@/utils/schedule';
 import { CanceledOrder, DbOrder } from '../_lib/types';
 import { CHANGED_FLASH_KEY } from '@/app/change/[orderId]/_lib/constants';
 import { useT } from '@/app/_lib/i18n/useT';
+import { useStoredString, writeStored } from '@/app/_lib/browserStore';
+
+/**
+ * 自分の予約を取ってくるだけ。画面の状態には触らない（失敗したら例外を投げる）。
+ * 予約の照会はサーバー側（/api/orders）経由。
+ * ブラウザから直接DBを引くと、他人の予約まで取得できてしまうため。
+ */
+async function requestMyOrders(
+  phone: string
+): Promise<{ orders: DbOrder[]; cancellations: CanceledOrder[] }> {
+  const res = await fetch(`/api/orders?phone=${encodeURIComponent(phone)}`);
+  const json = await res.json().catch(() => ({}));
+
+  if (!res.ok || !json.success) {
+    throw new Error(json.error || '予約情報の取得に失敗しました。');
+  }
+  return {
+    orders: (json.orders as DbOrder[]) || [],
+    cancellations: (json.cancellations as CanceledOrder[]) || [],
+  };
+}
 
 /**
  * 自分の予約一覧の照会・変更・キャンセル。
@@ -27,7 +48,8 @@ export function useMyReservations() {
   const [dbOrders, setDbOrders] = useState<DbOrder[]>([]);
   // キャンセルの控え（直近1日）。押し間違いにその場で気づけるよう、しばらく残す
   const [canceled, setCanceled] = useState<CanceledOrder[]>([]);
-  const [loadingOrders, setLoadingOrders] = useState(false);
+  // 最初から電話番号が分かっているときは、最初から「読み込んでいます」
+  const [loadingOrders, setLoadingOrders] = useState(Boolean(userInfo?.phoneNumber));
 
   const [manageOrder, setManageOrder] = useState<DbOrder | null>(null);
 
@@ -39,74 +61,82 @@ export function useMyReservations() {
   // 出ないまま false が返るため、押しても無反応にしか見えない。
   // 画面の中で確認を取れば、どの環境でも同じように動く。
   const [cancelStep, setCancelStep] = useState<'idle' | 'ask' | 'working'>('idle');
-  const [flash, setFlash] = useState<string | null>(null);
+  const [flashState, setFlashState] = useState<string | null>(null);
+
+  // 変更画面（/change）で保存して戻ってきたときの一言。
+  // 一時保存（sessionStorage）から読み、×で閉じたときに消す。
+  const changedMessage = useStoredString('session', CHANGED_FLASH_KEY);
+  const flash = flashState ?? (changedMessage ? t(changedMessage) : null);
+  const setFlash = useCallback((message: string | null) => {
+    setFlashState(message);
+    writeStored('session', CHANGED_FLASH_KEY, null);
+  }, []);
 
   const [lookupPhone, setLookupPhone] = useState('');
-  const [activePhone, setActivePhone] = useState<string | null>(null);
+  // 画面を読み込み直さずに来たとき（予約の確定のあとなど）は、最初からユーザー情報が読めている。
+  // そのときは最初からその電話番号で始める（下の「前回と比べる」は、変わったときにしか働かないため）
+  const [activePhone, setActivePhone] = useState<string | null>(userInfo?.phoneNumber ?? null);
 
-  useEffect(() => {
+  // 保存してあるユーザー情報が読めたら、その電話番号で照会する。
+  // 電話番号が変わったら「読み込んでいます」を出す。
+  // どちらも描画の途中で前回と比べて直す（effect で setState すると、描画がもう1回余分に走る）
+  const [prevUserInfo, setPrevUserInfo] = useState(userInfo);
+  if (userInfo !== prevUserInfo) {
+    setPrevUserInfo(userInfo);
     if (userInfo?.phoneNumber) setActivePhone(userInfo.phoneNumber);
-  }, [userInfo]);
-
-  // 変更画面（/change）で保存して戻ってきたときの一言。読んだら消す
-  useEffect(() => {
-    try {
-      const message = sessionStorage.getItem(CHANGED_FLASH_KEY);
-      if (message) {
-        setFlash(t(message));
-        sessionStorage.removeItem(CHANGED_FLASH_KEY);
-      }
-    } catch {
-      // 読めない環境では出さないだけ
-    }
-  }, []);
-
-  // 予約の照会はサーバー側（/api/orders）経由。
-  // ブラウザから直接DBを引くと、他人の予約まで取得できてしまうため。
-  //
-  // showLoading はtrueのときだけ「読み込んでいます」を出す。
-  // 自動更新（下のpolling）のたびに出すと、受取口で見ている最中に
-  // 画面がちらつくため、裏の再取得では出さない。
-  const fetchOrders = useCallback(async (phone: string, showLoading = true) => {
-    try {
-      if (showLoading) setLoadingOrders(true);
-      const res = await fetch(`/api/orders?phone=${encodeURIComponent(phone)}`);
-      const json = await res.json().catch(() => ({}));
-
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || t('予約情報の取得に失敗しました。'));
-      }
-
-      setDbOrders((json.orders as DbOrder[]) || []);
-      setCanceled((json.cancellations as CanceledOrder[]) || []);
-    } catch (e) {
-      console.error('注文履歴の取得エラー:', e);
-    } finally {
-      if (showLoading) setLoadingOrders(false);
-    }
-  }, []);
+  }
+  const [prevActivePhone, setPrevActivePhone] = useState(activePhone);
+  if (activePhone !== prevActivePhone) {
+    setPrevActivePhone(activePhone);
+    if (activePhone) setLoadingOrders(true);
+  }
 
   const REFRESH_INTERVAL_MS = 10_000;
 
-  useEffect(() => {
-    if (activePhone) fetchOrders(activePhone);
-  }, [activePhone, fetchOrders]);
-
+  // 電話番号が決まったら読み込み、そのあとは10秒ごとと、アプリに戻ってきたときに読み込み直す。
+  // 自動の読み込み直しでは「読み込んでいます」を出さない（見ている最中に画面がちらつくため）。
+  // 電話番号が変わった・画面を離れたあとに届いた古い結果は入れない。
   useEffect(() => {
     if (!activePhone) return;
+    let ignore = false;
 
-    const interval = setInterval(() => fetchOrders(activePhone, false), REFRESH_INTERVAL_MS);
+    const load = (first: boolean) => {
+      requestMyOrders(activePhone)
+        .then((result) => {
+          if (ignore) return;
+          setDbOrders(result.orders);
+          setCanceled(result.cancellations);
+        })
+        .catch((e) => console.error('注文履歴の取得エラー:', e))
+        .finally(() => {
+          if (!ignore && first) setLoadingOrders(false);
+        });
+    };
 
+    load(true);
+    const interval = setInterval(() => load(false), REFRESH_INTERVAL_MS);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') fetchOrders(activePhone, false);
+      if (document.visibilityState === 'visible') load(false);
     };
     document.addEventListener('visibilitychange', onVisible);
 
     return () => {
+      ignore = true;
       clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [activePhone, fetchOrders]);
+  }, [activePhone]);
+
+  // キャンセルのあとなどに読み込み直す
+  const fetchOrders = useCallback(async (phone: string) => {
+    try {
+      const result = await requestMyOrders(phone);
+      setDbOrders(result.orders);
+      setCanceled(result.cancellations);
+    } catch (e) {
+      console.error('注文履歴の取得エラー:', e);
+    }
+  }, []);
 
   const handleLookupSubmit = (e: React.FormEvent) => {
     e.preventDefault();

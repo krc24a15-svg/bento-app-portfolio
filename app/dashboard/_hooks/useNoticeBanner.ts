@@ -11,56 +11,65 @@ import { AnnouncementNotice } from '../_lib/types';
 
 const REFRESH_INTERVAL_MS = 60_000;
 
+/**
+ * 帯に出すお知らせを取ってくるだけ。画面の状態には触らない。
+ * 取れなかったときは null（いま出ている帯をそのまま残す）。
+ */
+async function requestBannerNotices(): Promise<AnnouncementNotice[] | null> {
+  try {
+    const { data, error } = await supabase
+      .from('announcements')
+      .select('*')
+      .eq('enabled', true)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      console.error('お知らせの取得エラー:', error);
+      return null;
+    }
+
+    // 掲載期間の判定は notice.ts に集約してある。
+    // 日付だけの文字列を素朴に new Date() すると協定世界時の午前0時になり、
+    // 「終了日を今日にすると朝には消える」というズレが出る。
+    //
+    // すでに閉じた帯は最初から出さない。
+    // 重要度の高い順、同じなら新しい順。
+    // 管理画面と同じ並びにすること（sortNotices を共有している）。
+    return sortNotices(
+      (data ?? []).filter((row) => isNoticeActive(row) && !isNoticeDismissed(row, 'banner'))
+    );
+  } catch (e) {
+    console.error('お知らせ処理で予期せぬエラーが発生しました:', e);
+    return null;
+  }
+}
+
 export function useNoticeBanner() {
   const [notices, setNotices] = useState<AnnouncementNotice[]>([]);
 
-  const fetchNotices = useCallback(async () => {
-    try {
-      const { data, error } = await supabase
-        .from('announcements')
-        .select('*')
-        .eq('enabled', true)
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        console.error('お知らせの取得エラー:', error);
-        return;
-      }
-
-      // 掲載期間の判定は notice.ts に集約してある。
-      // 日付だけの文字列を素朴に new Date() すると協定世界時の午前0時になり、
-      // 「終了日を今日にすると朝には消える」というズレが出る。
-      //
-      // すでに閉じた帯は最初から出さない。
-      // 重要度の高い順、同じなら新しい順。
-      // 管理画面と同じ並びにすること（sortNotices を共有している）。
-      setNotices(
-        sortNotices(
-          (data ?? []).filter(
-            (row) => isNoticeActive(row) && !isNoticeDismissed(row, 'banner')
-          )
-        )
-      );
-    } catch (e) {
-      console.error('お知らせ処理で予期せぬエラーが発生しました:', e);
-    }
-  }, []);
-
+  // 開いたときと、60秒ごと・アプリに戻ってきたときに読み込み直す。
+  // 画面を離れたあとに届いた結果は入れない。
   useEffect(() => {
-    fetchNotices();
+    let ignore = false;
+    const reload = () => {
+      requestBannerNotices().then((rows) => {
+        if (!ignore && rows) setNotices(rows);
+      });
+    };
 
-    const interval = setInterval(fetchNotices, REFRESH_INTERVAL_MS);
-
+    reload();
+    const interval = setInterval(reload, REFRESH_INTERVAL_MS);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') fetchNotices();
+      if (document.visibilityState === 'visible') reload();
     };
     document.addEventListener('visibilitychange', onVisible);
 
     return () => {
+      ignore = true;
       clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [fetchNotices]);
+  }, []);
 
   /** 1件だけ閉じる。他の帯は残る */
   const dismissNotice = useCallback((notice: AnnouncementNotice) => {

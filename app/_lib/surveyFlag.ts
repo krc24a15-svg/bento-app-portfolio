@@ -8,27 +8,24 @@
 // localStorage だと、次の日に開いたときにも残っていて出てしまう。
 // 端末をまたいで共有する必要もない。
 
+import { useStoredString, writeStored } from './browserStore';
+
 const KEY = 'bento:justOrdered';
 
 /** 予約が確定したときに呼ぶ（/confirm）。 */
 export function markJustOrdered(): void {
-  try {
-    sessionStorage.setItem(KEY, '1');
-  } catch {
-    // プライベートモードなどで書けないことがある。
-    // 書けなければアンケートが出ないだけなので、何もしない。
-  }
+  // プライベートモードなどで書けないときは、開いているあいだだけ覚える（browserStore）
+  writeStored('session', KEY, '1');
 }
 
-/** 合図を読んで消す。読めるのは1回だけ（ダッシュボード）。 */
-export function takeJustOrdered(): boolean {
-  try {
-    const hit = sessionStorage.getItem(KEY) === '1';
-    if (hit) sessionStorage.removeItem(KEY);
-    return hit;
-  } catch {
-    return false;
-  }
+/** 合図が立っているか（ダッシュボード）。読むだけで消さない */
+export function useJustOrdered(): boolean {
+  return useStoredString('session', KEY) === '1';
+}
+
+/** 合図を消す。アンケートを出すかどうか決めたあとに呼ぶ（1回きりにするため） */
+export function clearJustOrdered(): void {
+  writeStored('session', KEY, null);
 }
 
 /* ------------------------------------------------------------

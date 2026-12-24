@@ -62,9 +62,13 @@ export function useConfirmOrder() {
   const [justOrdered, setJustOrdered] = useState(false);
   const [leavingSplash, setLeavingSplash] = useState(false);
 
-  useEffect(() => {
+  // お品書きで選んだ号館が変わったら、こちらの選択も合わせる。
+  // 描画の途中で前回と比べて直す（effect で setState すると、描画がもう1回余分に走る）
+  const [prevBuilding, setPrevBuilding] = useState(building);
+  if (building !== prevBuilding) {
+    setPrevBuilding(building);
     if (building) setSelectedBuilding(building);
-  }, [building]);
+  }
 
   // スプラッシュを見せたあとダッシュボードへ移す。
   // 先にフェードを始めてから移動する。いきなり push すると

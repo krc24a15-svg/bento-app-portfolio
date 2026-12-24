@@ -11,6 +11,7 @@ import { DbOrder } from '@/app/dashboard/_lib/types';
 import { getClosedBuildings, isBuildingOpenOn } from '@/app/confirm/_lib/buildingRules';
 import { CHANGED_FLASH_KEY } from '../_lib/constants';
 import { useT } from '@/app/_lib/i18n/useT';
+import { useIsClient, useStoredJson } from '@/app/_lib/browserStore';
 
 /**
  * 予約の変更画面の状態とロジック。
@@ -28,8 +29,13 @@ export function useChangeOrder(orderId: string) {
 
   const router = useRouter();
 
-  const [status, setStatus] = useState<ChangeStatus>('loading');
-  const [phone, setPhone] = useState('');
+  // 本人確認に使う電話番号は、端末に保存した登録情報から取る。
+  // サーバーで描くときはまだ分からないので「読み込み中」、ブラウザで保存が無ければ「未登録」。
+  const savedUser = useStoredJson<{ phoneNumber?: string }>('local', 'bento_user_info');
+  const isClient = useIsClient();
+  const phone = savedUser?.phoneNumber ?? '';
+  const [loadStatus, setLoadStatus] = useState<ChangeStatus>('loading');
+  const status: ChangeStatus = isClient && !phone ? 'noPhone' : loadStatus;
   const [order, setOrder] = useState<DbOrder | null>(null);
   const [schedule, setSchedule] = useState<Schedule | null>(null);
   const [bentos, setBentos] = useState<Bento[]>([]);
@@ -45,23 +51,13 @@ export function useChangeOrder(orderId: string) {
   const swiperRef = useRef<SwiperType | null>(null);
 
   useEffect(() => {
-    // 本人確認に使う電話番号は、端末に保存した登録情報から取る。
-    // OrderContext の userInfo は読み込みが一拍遅れて最初は null なので、
-    // 「未登録」と「まだ読んでいない」を区別するため、ここで直接読む。
-    let savedPhone = '';
-    try {
-      const raw = localStorage.getItem('bento_user_info');
-      savedPhone = raw ? (JSON.parse(raw)?.phoneNumber ?? '') : '';
-    } catch {
-      savedPhone = '';
-    }
-
-    if (!savedPhone) {
-      setStatus('noPhone');
-      return;
-    }
-
-    setPhone(savedPhone);
+    if (!phone) return;
+    const savedPhone = phone;
+    // 読み込みの途中で画面を離れたら、結果を入れない
+    let ignore = false;
+    const setStatus = (next: ChangeStatus) => {
+      if (!ignore) setLoadStatus(next);
+    };
 
     const load = async () => {
       try {
@@ -74,6 +70,7 @@ export function useChangeOrder(orderId: string) {
         ]);
 
         const json = await ordersRes.json().catch(() => ({}));
+        if (ignore) return;
         const found = ((json.orders as DbOrder[] | undefined) ?? []).find(
           (o) => String(o.id) === orderId
         );
@@ -126,7 +123,10 @@ export function useChangeOrder(orderId: string) {
     };
 
     load();
-  }, [orderId]);
+    return () => {
+      ignore = true;
+    };
+  }, [orderId, phone]);
 
   const activeBento = bentos[activeIndex] ?? null;
 

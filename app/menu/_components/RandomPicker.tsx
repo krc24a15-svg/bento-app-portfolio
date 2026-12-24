@@ -1,8 +1,6 @@
 'use client';
 
-﻿'use client';
-
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Bento } from '../_lib/menu';
 import type { Schedule } from '@/utils/schedule';
 import { useT } from '@/app/_lib/i18n/useT';
@@ -63,6 +61,35 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){.rp-back *{transition-duration:.01ms!important}}
 `;
 
+/**
+ * くじを回す。1歩ずつ advance を呼び、だんだん遅くして、止まったら finish を呼ぶ。
+ * 1歩目もタイマーで始める（すべての切り替えがタイマーの中で起きるようにする）。
+ */
+function runSpin(
+  count: number,
+  timer: { current: number | null },
+  advance: () => void,
+  finish: () => void
+) {
+  if (count === 0) return;
+  let step = 0;
+  const total = 14 + Math.floor(Math.random() * 8);
+
+  const tick = () => {
+    advance();
+    step++;
+
+    if (step >= total) {
+      finish();
+      return;
+    }
+    // だんだん遅くして、止まる瞬間に間を作る
+    timer.current = window.setTimeout(tick, 55 + step * 16);
+  };
+
+  timer.current = window.setTimeout(tick, 0);
+}
+
 interface RandomPickerProps {
   bentos: Bento[];
   schedule: Schedule;
@@ -75,36 +102,27 @@ export function RandomPicker({ bentos, schedule, onDecide, onClose }: RandomPick
 
   const [index, setIndex] = useState(0);
   const [spinning, setSpinning] = useState(true);
-  const timer = useRef<number | null>(null);
+  // 何回目のくじか。［もう一回］で1つ増やすと、下の effect がもう一度回す
+  const [round, setRound] = useState(0);
 
-  const spin = useCallback(() => {
-    if (bentos.length === 0) return;
+  const count = bentos.length;
 
-    setSpinning(true);
-    let step = 0;
-    const total = 14 + Math.floor(Math.random() * 8);
-
-    const tick = () => {
-      setIndex((prev) => (prev + 1) % bentos.length);
-      step++;
-
-      if (step >= total) {
-        setSpinning(false);
-        return;
-      }
-      // だんだん遅くして、止まる瞬間に間を作る
-      timer.current = window.setTimeout(tick, 55 + step * 16);
-    };
-
-    tick();
-  }, [bentos.length]);
-
+  // 開いたとき・［もう一回］のたびに回す（spinning は最初から true）。1歩目からタイマーで動かす。
+  // 画面を閉じたら、回っている途中でも止める。
   useEffect(() => {
-    spin();
+    const timer: { current: number | null } = { current: null };
+    runSpin(count, timer, () => setIndex((prev) => (prev + 1) % count), () => setSpinning(false));
     return () => {
       if (timer.current) window.clearTimeout(timer.current);
     };
-  }, [spin]);
+  }, [count, round]);
+
+  // ［もう一回］
+  const spin = useCallback(() => {
+    if (count === 0) return;
+    setSpinning(true);
+    setRound((r) => r + 1);
+  }, [count]);
 
   const bento = bentos[index];
   if (!bento) return null;

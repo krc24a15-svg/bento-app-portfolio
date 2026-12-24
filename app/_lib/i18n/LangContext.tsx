@@ -1,6 +1,7 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext } from 'react';
+import { useIsClient, useStoredString, writeStored } from '../browserStore';
 import type { Lang } from './types';
 
 
@@ -30,32 +31,16 @@ function detectLang(): Lang {
 }
 
 export function LangProvider({ children }: { children: React.ReactNode }) {
-  // **最初は必ず 'ja' で描く。**
+  // **サーバーで描くとき（と、その直後の合わせ込み）は必ず 'ja'。**
   // サーバーが描いたものと食い違うと、画面がちらついたり警告が出る。
-  // 読み込んだあとに差し替える。
-  const [lang, setLangState] = useState<Lang>('ja');
+  // ブラウザでは、保存した言語があればそれ、無ければ端末の言語にする。
+  const saved = useStoredString('local', STORAGE_KEY);
+  const isClient = useIsClient();
+  const lang: Lang = !isClient ? 'ja' : saved === 'ja' || saved === 'en' ? saved : detectLang();
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved === 'ja' || saved === 'en') {
-        setLangState(saved);
-        return;
-      }
-    } catch {
-      // localStorage が使えない環境（プライベートモードなど）
-    }
-
-    setLangState(detectLang());
-  }, []);
-
+  // 覚えられない環境（プライベートモードなど）でも、開いているあいだは切り替わる（browserStore）
   const setLang = useCallback((next: Lang) => {
-    setLangState(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // 覚えられなくても、その場では切り替わる
-    }
+    writeStored('local', STORAGE_KEY, next);
   }, []);
 
   return (

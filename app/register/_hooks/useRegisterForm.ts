@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useOrder } from '@/context/OrderContext';
 import { departmentData, hasGradeAndClass } from '@/lib/departmentData';
@@ -20,14 +20,19 @@ export function useRegisterForm() {
   const [grade, setGrade] = useState(userInfo?.grade || '');
   const [className, setClassName] = useState(userInfo?.className || '');
 
-  useEffect(() => {
-    if (!userInfo) return;
-    if (userInfo.name) setName(userInfo.name);
-    if (userInfo.phoneNumber) setPhoneNumber(userInfo.phoneNumber);
-    if (userInfo.department) setDepartment(userInfo.department);
-    if (userInfo.grade) setGrade(userInfo.grade);
-    if (userInfo.className) setClassName(userInfo.className);
-  }, [userInfo]);
+  // 保存してあるユーザー情報が読めたら（または変わったら）、入力欄に入れ直す。
+  // 描画の途中で前回と比べて直す（effect で setState すると、描画がもう1回余分に走る）
+  const [prevUserInfo, setPrevUserInfo] = useState(userInfo);
+  if (userInfo !== prevUserInfo) {
+    setPrevUserInfo(userInfo);
+    if (userInfo) {
+      if (userInfo.name) setName(userInfo.name);
+      if (userInfo.phoneNumber) setPhoneNumber(userInfo.phoneNumber);
+      if (userInfo.department) setDepartment(userInfo.department);
+      if (userInfo.grade) setGrade(userInfo.grade);
+      if (userInfo.className) setClassName(userInfo.className);
+    }
+  }
 
   const availableGrades = useMemo(
     () => (department ? departmentData[department]?.grades || [] : []),
@@ -98,8 +103,8 @@ export function useRegisterForm() {
       grade,
       className,
     };
+    // 端末への保存も setUserInfo がする（OrderContext）
     setUserInfo(newInfo);
-    localStorage.setItem('bento_user_info', JSON.stringify(newInfo));
 
     router.push('/confirm');
   };

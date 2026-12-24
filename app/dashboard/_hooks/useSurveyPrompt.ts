@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { canAskAgain, markSurveySkipped, takeJustOrdered } from '@/app/_lib/surveyFlag';
+import { canAskAgain, clearJustOrdered, markSurveySkipped, useJustOrdered } from '@/app/_lib/surveyFlag';
 import { useT } from '@/app/_lib/i18n/useT';
 
 /**
@@ -33,13 +33,9 @@ export function useSurveyPrompt(phone: string | null) {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
-  // 合図は1回しか読めない。読んだ時点で消える。
-  // ここで覚えておかないと、再描画のたびに false になってしまう。
-  const [cameFromOrder, setCameFromOrder] = useState(false);
-
-  useEffect(() => {
-    if (takeJustOrdered()) setCameFromOrder(true);
-  }, []);
+  // 予約を確定して戻ってきたか。合図は、出すかどうか決めたあとに消す（1回きり）。
+  // 先に消すと、開発中に effect が2回動いたとき、2回目で合図が無くなって出なくなる。
+  const cameFromOrder = useJustOrdered();
 
   useEffect(() => {
     if (!cameFromOrder || !phone) return;
@@ -51,6 +47,7 @@ export function useSurveyPrompt(phone: string | null) {
         const res = await fetch(`/api/survey?phone=${encodeURIComponent(phone)}`);
         const json = await res.json().catch(() => ({}));
         if (!alive) return;
+        clearJustOrdered();
 
         const count = Number(json?.orderCount ?? 0);
 
@@ -68,6 +65,7 @@ export function useSurveyPrompt(phone: string | null) {
       } catch (e) {
         // 出せなければ出さないだけ。お願いごとなので、迷ったら邪魔をしない。
         console.error('アンケートの判定エラー:', e);
+        if (alive) clearJustOrdered();
       }
     })();
 
@@ -112,7 +110,7 @@ export function useSurveyPrompt(phone: string | null) {
     } finally {
       setSending(false);
     }
-  }, [rating, comment, phone]);
+  }, [rating, comment, phone, t]);
 
   return {
     open,

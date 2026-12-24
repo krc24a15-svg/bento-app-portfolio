@@ -1,7 +1,12 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useState } from 'react';
 import { Schedule } from '@/utils/schedule';
+import { useStoredJson, writeStored } from '@/app/_lib/browserStore';
+
+const USER_KEY = 'bento_user_info';
+const HISTORY_KEY = 'bento_order_history';
+const NO_HISTORY: OrderHistoryItem[] = [];
 
 // カートに入れる弁当
 export interface Bento {
@@ -64,30 +69,21 @@ const OrderContext = createContext<OrderContextType | undefined>(undefined);
 
 export function OrderProvider({ children }: { children: React.ReactNode }) {
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
-  const [userInfo, setUserInfo] = useState<UserInfo | null>(null);
   const [building, setBuilding] = useState<string>('');
-  const [orderHistory, setOrderHistory] = useState<OrderHistoryItem[]>([]);
   const [replacingOrderId, setReplacingOrderId] = useState<string | null>(null);
 
-  useEffect(() => {
-    const savedUser = localStorage.getItem('bento_user_info');
-    if (savedUser) {
-      try {
-        setUserInfo(JSON.parse(savedUser));
-      } catch (e) {
-        console.error('Failed to parse user info', e);
-      }
-    }
+  // ユーザー情報と注文の履歴は、端末に保存した値をそのまま読む。
+  // サーバーで描くときは null（未登録）として描き、ブラウザで保存した値に切り替わる。
+  const userInfo = useStoredJson<UserInfo>('local', USER_KEY);
+  const orderHistory = useStoredJson<OrderHistoryItem[]>('local', HISTORY_KEY) ?? NO_HISTORY;
 
-    const savedHistory = localStorage.getItem('bento_order_history');
-    if (savedHistory) {
-      try {
-        setOrderHistory(JSON.parse(savedHistory));
-      } catch (e) {
-        console.error('Failed to parse order history', e);
-      }
-    }
+  const setUserInfo = useCallback((info: UserInfo) => {
+    writeStored('local', USER_KEY, JSON.stringify(info));
   }, []);
+
+  const saveHistory = (history: OrderHistoryItem[]) => {
+    writeStored('local', HISTORY_KEY, JSON.stringify(history));
+  };
 
   const addToCart = (schedule: Schedule, bento: Bento, count: number) => {
     const itemId = `${schedule.date}-${bento.id}`;
@@ -123,27 +119,18 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
 
   // ★ 注文確定時に userInfo と building を埋め込んで保存する！
   const clearOrder = () => {
-    setOrderHistory((prev) => {
-      const newOrders: OrderHistoryItem[] = cartItems.map((item) => ({
-        ...item,
-        userInfo,
-        building,
-        orderedAt: new Date().toISOString(),
-      }));
-
-      const newHistory = [...prev, ...newOrders];
-      localStorage.setItem('bento_order_history', JSON.stringify(newHistory));
-      return newHistory;
-    });
+    const newOrders: OrderHistoryItem[] = cartItems.map((item) => ({
+      ...item,
+      userInfo,
+      building,
+      orderedAt: new Date().toISOString(),
+    }));
+    saveHistory([...orderHistory, ...newOrders]);
     setCartItems([]);
   };
 
   const cancelOrder = (id: string) => {
-    setOrderHistory((prev) => {
-      const updated = prev.filter((item) => item.id !== id);
-      localStorage.setItem('bento_order_history', JSON.stringify(updated));
-      return updated;
-    });
+    saveHistory(orderHistory.filter((item) => item.id !== id));
   };
 
   return (

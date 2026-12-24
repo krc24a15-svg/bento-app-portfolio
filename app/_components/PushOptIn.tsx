@@ -1,6 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useStoredString, writeStored } from '@/app/_lib/browserStore';
+
+const DISMISSED_KEY = 'bento.push.dismissed';
 import { useOrder } from '@/context/OrderContext';
 import { checkPhone, normalizePhone } from '@/lib/userInput';
 import { useT } from '@/app/_lib/i18n/useT';
@@ -160,6 +163,47 @@ const CSS = `
 .po-phone-input::placeholder{color:var(--chalk-faint)}
 `;
 
+/** 通知がいまどの段階かを調べるだけ。画面の状態には触らない */
+async function checkPushStatus(hasPhone: boolean): Promise<{ status: Status; inApp: InAppBrowser | null }> {
+  // アプリ内ブラウザは通知の許可そのものができないことが多い。
+  // ここを片付けないと先に進めないので、最初に見る。
+  const inApp = detectInAppBrowser();
+  if (inApp && !isStandalone()) {
+    return { status: 'in-app-browser', inApp };
+  }
+
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    // iOSはホーム画面に追加すると PushManager が使えるようになる
+    return { status: isIos() && !isStandalone() ? 'needs-standalone' : 'unsupported', inApp };
+  }
+
+  if (isIos() && !isStandalone()) {
+    return { status: 'needs-standalone', inApp };
+  }
+
+  if (Notification.permission === 'denied') {
+    return { status: 'denied', inApp };
+  }
+
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const existing = await registration?.pushManager.getSubscription();
+    const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+
+    if (existing && publicKey && isStaleSubscription(existing, publicKey)) {
+      // 鍵が変わっている＝この購読はもう届かない。作り直してもらうため
+      // 端末側の古い購読を解除し、「未購読」として案内を出し直す。
+      await existing.unsubscribe().catch(() => {});
+    } else if (existing) {
+      return { status: 'subscribed', inApp };
+    }
+  } catch (e) {
+    console.error('購読状態の確認に失敗:', e);
+  }
+
+  return { status: hasPhone ? 'ready' : 'needs-register', inApp };
+}
+
 export function PushOptIn() {
   const t = useT();
 
@@ -176,26 +220,12 @@ export function PushOptIn() {
   const [quickPhoneTouched, setQuickPhoneTouched] = useState(false);
 
   // モーダルを閉じたか。閉じても消えるわけではなく、帯に降格するだけ。
-  // タブを開き直せばまたモーダルから始まる。
-  const [dismissed, setDismissed] = useState(false);
-
-  useEffect(() => {
-    try {
-      if (sessionStorage.getItem('bento.push.dismissed') === '1') {
-        setDismissed(true);
-      }
-    } catch {
-      /* 触れない環境では毎回モーダルから。出ないより良い */
-    }
-  }, []);
+  // タブを開き直せばまたモーダルから始まる（sessionStorage に置く）。
+  // 保存できない環境でも、開いているあいだは帯への降格が効く（browserStore がメモリに覚える）。
+  const dismissed = useStoredString('session', DISMISSED_KEY) === '1';
 
   const dismiss = () => {
-    setDismissed(true);
-    try {
-      sessionStorage.setItem('bento.push.dismissed', '1');
-    } catch {
-      /* 保存できなくても帯への降格自体は効く */
-    }
+    writeStored('session', DISMISSED_KEY, '1');
   };
 
   // Android の「ホーム画面に追加」。Chrome が出せると判断したときだけ拾える。
@@ -215,57 +245,20 @@ export function PushOptIn() {
     };
   }, []);
 
-  const refreshStatus = useCallback(async () => {
-    if (typeof window === 'undefined') return;
-
-    // アプリ内ブラウザは通知の許可そのものができないことが多い。
-    // ここを片付けないと先に進めないので、最初に見る。
-    const detected = detectInAppBrowser();
-    setInApp(detected);
-    if (detected && !isStandalone()) {
-      setStatus('in-app-browser');
-      return;
-    }
-
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-      // iOSはホーム画面に追加すると PushManager が使えるようになる
-      setStatus(isIos() && !isStandalone() ? 'needs-standalone' : 'unsupported');
-      return;
-    }
-
-    if (isIos() && !isStandalone()) {
-      setStatus('needs-standalone');
-      return;
-    }
-
-    if (Notification.permission === 'denied') {
-      setStatus('denied');
-      return;
-    }
-
-    try {
-      const registration = await navigator.serviceWorker.getRegistration();
-      const existing = await registration?.pushManager.getSubscription();
-      const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-
-      if (existing && publicKey && isStaleSubscription(existing, publicKey)) {
-        // 鍵が変わっている＝この購読はもう届かない。作り直してもらうため
-        // 端末側の古い購読を解除し、「未購読」として案内を出し直す。
-        await existing.unsubscribe().catch(() => {});
-      } else if (existing) {
-        setStatus('subscribed');
-        return;
-      }
-    } catch (e) {
-      console.error('購読状態の確認に失敗:', e);
-    }
-
-    setStatus(userInfo?.phoneNumber ? 'ready' : 'needs-register');
-  }, [userInfo]);
-
+  // 通知の状態を調べて画面に入れる。電話番号が登録されたときも調べ直す。
+  // 調べている途中で画面が閉じられたら、結果を入れない。
+  const hasPhone = Boolean(userInfo?.phoneNumber);
   useEffect(() => {
-    refreshStatus();
-  }, [refreshStatus]);
+    let ignore = false;
+    checkPushStatus(hasPhone).then((result) => {
+      if (ignore) return;
+      setInApp(result.inApp);
+      setStatus(result.status);
+    });
+    return () => {
+      ignore = true;
+    };
+  }, [hasPhone]);
 
   // 電話番号だけを登録する（通知だけ先に受け取りたい人向け）。
   // useRegisterForm.ts の保存と同じ形（OrderContext + localStorage）にそろえる。
@@ -286,8 +279,8 @@ export function PushOptIn() {
       className: userInfo?.className ?? '',
     };
 
+    // 端末への保存も setUserInfo がする（OrderContext）
     setUserInfo(newInfo);
-    localStorage.setItem('bento_user_info', JSON.stringify(newInfo));
   };
 
   const handleEnable = async () => {
