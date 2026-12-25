@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { normalizePhone } from '@/lib/userInput';
+import { PHONE_BLOCKED_MESSAGE, phoneLookupBlockedFor, recordPhoneMiss } from '@/lib/rateLimit';
 
 // 改善アンケート（生徒側）。
 //
@@ -16,7 +17,9 @@ const ASK_AFTER_ORDERS = 2;
 /** 自由記述の上限。長文を貼られてDBが太るのを防ぐ。 */
 const COMMENT_MAX = 500;
 
-async function findUserId(typed: string): Promise<string | null> {
+// 予約のAPIと同じく、番号が外れた種類を数える（lib/rateLimit.ts）。
+// ここは「その番号の人がいるか」が分かってしまうので、総当たりの抜け道にしない。
+async function findUserId(typed: string, headers: Headers): Promise<string | null> {
   const phone = normalizePhone(typed);
   if (!phone) return null;
 
@@ -33,7 +36,9 @@ async function findUserId(typed: string): Promise<string | null> {
     throw error;
   }
 
-  return data?.[0]?.id ?? null;
+  const id = data?.[0]?.id ?? null;
+  if (!id) recordPhoneMiss(headers, phone);
+  return id;
 }
 
 // アンケートを出してよいか
@@ -42,11 +47,12 @@ export async function GET(request: Request) {
     const typed = new URL(request.url).searchParams.get('phone')?.trim() ?? '';
 
     // 電話番号が分からない＝まだ一度も注文していない。出さない。
-    if (!typed) {
+    // 総当たりを止めている最中も、お願いごとなので黙って出さない。
+    if (!typed || phoneLookupBlockedFor(request.headers) !== null) {
       return NextResponse.json({ success: true, shouldAsk: false });
     }
 
-    const userId = await findUserId(typed);
+    const userId = await findUserId(typed, request.headers);
 
     if (!userId) {
       return NextResponse.json({ success: true, shouldAsk: false });
@@ -111,7 +117,11 @@ export async function POST(request: Request) {
       );
     }
 
-    const userId = await findUserId(typed);
+    if (phoneLookupBlockedFor(request.headers) !== null) {
+      return NextResponse.json({ success: false, error: PHONE_BLOCKED_MESSAGE }, { status: 429 });
+    }
+
+    const userId = await findUserId(typed, request.headers);
 
     // 注文したことのある人からしか受け取らない。
     // 誰でも送れると、いくらでも回答を増やせてしまう。

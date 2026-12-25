@@ -7,6 +7,7 @@ import {
   MAINTENANCE_PREVIEW_COOKIE,
   MAINTENANCE_PREVIEW_MAX_AGE,
 } from '@/lib/maintenanceMode';
+import { isCrossSiteWrite } from '@/lib/sameOrigin';
 
 // 管理画面（/admin/*）にBasic認証をかける。
 //
@@ -254,6 +255,14 @@ async function gateMaintenance(request: NextRequest): Promise<NextResponse | nul
 }
 
 export async function proxy(request: NextRequest) {
+  // ほかのサイトから送らされた書き込みは、鍵の確認より先に断る（lib/sameOrigin.ts）
+  if (isCrossSiteWrite(request.method, request.headers)) {
+    return NextResponse.json(
+      { success: false, error: 'ほかのサイトからの送信は受け付けていません。' },
+      { status: 403 }
+    );
+  }
+
   if (isStudentPath(request.nextUrl.pathname)) {
     return gateStudent(request) ?? (await gateMaintenance(request)) ?? NextResponse.next();
   }

@@ -17,6 +17,25 @@ import {
   normalizePhone,
 } from '@/lib/userInput';
 import { isValidDepartmentCode, isValidGradeAndClass } from '@/lib/departmentData';
+import { PHONE_BLOCKED_MESSAGE, phoneLookupBlockedFor, recordPhoneMiss } from '@/lib/rateLimit';
+
+/**
+ * 電話番号の総当たりを止めている最中なら、断る返事を返す（lib/rateLimit.ts）。
+ * 照会・変更・キャンセルの入口で使う。
+ */
+function tooManyMisses(request: Request): NextResponse | null {
+  const retryAfter = phoneLookupBlockedFor(request.headers);
+  if (retryAfter === null) return null;
+
+  return NextResponse.json(
+    { success: false, error: PHONE_BLOCKED_MESSAGE },
+    { status: 429, headers: { 'Retry-After': String(retryAfter) } }
+  );
+}
+
+function recordMiss(request: Request, what: string) {
+  recordPhoneMiss(request.headers, what);
+}
 
 // 生徒向けの注文API。
 //
@@ -260,6 +279,9 @@ export async function POST(request: Request) {
 
 // 自分の予約一覧（電話番号で照会）
 export async function GET(request: Request) {
+  const blocked = tooManyMisses(request);
+  if (blocked) return blocked;
+
   try {
     const typed = new URL(request.url).searchParams.get('phone')?.trim() ?? '';
     const phone = normalizePhone(typed);
@@ -285,6 +307,7 @@ export async function GET(request: Request) {
     const userIds = (users ?? []).map((u) => u.id);
 
     if (userIds.length === 0) {
+      recordMiss(request, phone);
       return NextResponse.json({ success: true, orders: [], cancellations: [] });
     }
 
@@ -349,6 +372,9 @@ export async function PATCH(request: Request) {
   const fail = (error: string, status: number) =>
     NextResponse.json({ success: false, error }, { status });
 
+  const blocked = tooManyMisses(request);
+  if (blocked) return blocked;
+
   try {
     const payload: UpdateOrderPayload = await request.json().catch(() => ({}));
 
@@ -380,6 +406,7 @@ export async function PATCH(request: Request) {
 
     const userIds = (users ?? []).map((u) => u.id);
     if (userIds.length === 0) {
+      recordMiss(request, phone);
       return fail('対象の予約が見つかりませんでした。', 404);
     }
 
@@ -396,6 +423,7 @@ export async function PATCH(request: Request) {
     }
 
     if (!target) {
+      recordMiss(request, `${phone}:${orderId}`);
       return fail('対象の予約が見つかりませんでした。', 404);
     }
 
@@ -505,6 +533,9 @@ export async function PATCH(request: Request) {
 
 // 予約のキャンセル
 export async function DELETE(request: Request) {
+  const blocked = tooManyMisses(request);
+  if (blocked) return blocked;
+
   try {
     const params = new URL(request.url).searchParams;
     const orderId = params.get('id')?.trim();
@@ -536,6 +567,7 @@ export async function DELETE(request: Request) {
     const userIds = (users ?? []).map((u) => u.id);
 
     if (userIds.length === 0) {
+      recordMiss(request, phone);
       return NextResponse.json(
         { success: false, error: '対象の予約が見つかりませんでした。' },
         { status: 404 }
@@ -570,6 +602,7 @@ export async function DELETE(request: Request) {
     }
 
     if (!target) {
+      recordMiss(request, `${phone}:${orderId}`);
       return NextResponse.json(
         { success: false, error: '対象の予約が見つかりませんでした。' },
         { status: 404 }
