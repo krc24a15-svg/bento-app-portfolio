@@ -1,5 +1,7 @@
 # 弁当予約システム（ポートフォリオ版）
 
+[![CI](https://github.com/krc24a15-svg/bento-app-portfolio/actions/workflows/ci.yml/badge.svg)](https://github.com/krc24a15-svg/bento-app-portfolio/actions/workflows/ci.yml)
+
 専門学校の生徒と先生が、昼のお弁当をスマホから予約するためのWebアプリです。
 事務の方はパソコンの管理画面で予約を確かめ、お弁当屋さんへ送る注文書を印刷します。
 受け取りのときは、受取口の先生がスマホで予約番号を確かめて渡します。
@@ -142,6 +144,8 @@ npm run lint        # コードの書き方のチェック
 - 日本時間の深夜0時台でも「今日」が前の日にならない（サーバーの時計の設定に左右されない）
 - 予約できる日は先の4販売日。締切を過ぎた日は「受付終了」として残し、冬休みのような長い休みの先は出さない
 - 管理画面の受取日には、今日と締切を過ぎた日も含める
+
+GitHub に送るたびに、GitHub Actions でテスト・型チェック・Lint・本番用の組み立てを自動で実行しています（[.github/workflows/ci.yml](.github/workflows/ci.yml)）。
 
 ## フォルダの構成
 
