@@ -230,6 +230,7 @@ border:1px solid #feb2b2;border-radius:6px;padding:10px 12px;margin-bottom:16px}
 .ad-modal-warn ul{margin:0 0 6px;padding-left:18px}
 .ad-modal-group .h.shift{color:#b8692f}
 .ad-modal-group li.more{border-style:dashed;color:var(--dim)}
+.ad-modal-group p.note{margin:0 0 8px;font-size:13px;line-height:1.7;color:var(--dim)}
 /* 変更予定（まだ保存していない日）。保存済みの「休み」の赤と見分けるため、
    点線の枠と別の色にする */
 .ad-cal-btn.changed{border:2px dashed var(--clay);background:#fdf3ea;color:#9a5a2e;font-weight:600}

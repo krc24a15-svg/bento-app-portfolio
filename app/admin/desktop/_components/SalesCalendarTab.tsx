@@ -604,14 +604,27 @@ function ConfirmModal({ state, todayStr, saving, error, onSave, onCancel }: Conf
         )}
 
         {shifted.length > 0 && (
-          <ModalGroup title={`その結果、献立がずれる日（${shifted.length}日）`} tone="shift">
+          // 休みを1日入れるだけで、1年先までの献立がすべてずれる（数百日になる）。
+          // 見出しに大きな数を出すと驚かせるので、「どこから先がずれるか」を見出しにし、
+          // 日数は最後に添える。予約への影響は上の警告で別に知らせている。
+          <ModalGroup
+            title={`その結果、${formatDay(shifted[0].date)} から先の献立がずれます`}
+            tone="shift"
+            note={
+              toClose.length > 0 || toOpen.length > 0
+                ? '献立は販売日ごとに A→E の順に進むので、休みを入れたり外したりすると、その後の献立が順番にずれます。'
+                : undefined
+            }
+          >
             {shifted.slice(0, SHIFT_SHOW).map((s) => (
               <li key={s.date}>
                 {formatDay(s.date)} {s.from}→{s.to}
               </li>
             ))}
             {shifted.length > SHIFT_SHOW && (
-              <li className="more">ほか {shifted.length - SHIFT_SHOW}日</li>
+              <li className="more">
+                このあとも1年先まで、同じようにずれます（全{shifted.length}日）
+              </li>
             )}
           </ModalGroup>
         )}
@@ -640,15 +653,19 @@ function ConfirmModal({ state, todayStr, saving, error, onSave, onCancel }: Conf
 function ModalGroup({
   title,
   tone,
+  note,
   children,
 }: {
   title: string;
   tone?: 'close' | 'open' | 'shift';
+  /** 見出しの下に添える説明 */
+  note?: string;
   children: ReactNode;
 }) {
   return (
     <div className="ad-modal-group">
       <div className={`h${tone ? ` ${tone}` : ''}`}>{title}</div>
+      {note && <p className="note">{note}</p>}
       <ul>{children}</ul>
     </div>
   );
