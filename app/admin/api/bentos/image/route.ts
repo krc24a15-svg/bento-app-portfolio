@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { BUCKET } from '../_lib/bentoRules';
 // 加工内容は手元の一括処理スクリプトと共通（lib/bentoImage.mjs）。
 // どちらから入れても写真の見た目が揃う。
 import { processBentoImage } from '@/lib/bentoImage.mjs';
@@ -10,7 +11,6 @@ import { processBentoImage } from '@/lib/bentoImage.mjs';
 // スマホで撮ったままの写真（3〜5MB）を受け取り、
 // 白い机を木のテーブルに置き換え・色補正・圧縮してから保存する。
 
-const BUCKET = 'bento-images';
 const MAX_UPLOAD_BYTES = 30 * 1024 * 1024;
 
 // next.config.ts の proxyClientMaxBodySize（30mb）とそろえること。
