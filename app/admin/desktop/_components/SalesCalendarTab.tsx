@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useCalendarNav } from '../_hooks/useCalendarNav';
 import type { DayChoice, useSalesCalendar } from '../_hooks/useSalesCalendar';
+import { holidayName } from '@/utils/holidays';
 
 type State = ReturnType<typeof useSalesCalendar>;
 
@@ -20,6 +21,9 @@ const isWeekendIso = (iso: string) => {
   const w = isoToUtc(iso).getUTCDay();
   return w === 0 || w === 6;
 };
+
+/** 祝日なのに販売日になっている日を、この日数先まで知らせる */
+const HOLIDAY_LOOKAHEAD_DAYS = 60;
 
 // 2026-12-24 → 12/24（木）
 function formatDay(iso: string) {
@@ -77,6 +81,22 @@ export function SalesCalendarTab({ state, todayStr }: Props) {
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const wrapRef = useRef<HTMLDivElement>(null);
+
+  // 祝日なのに販売日のままの日（保存前の変更も含めて見る）。
+  // 祝日は自動では休みにしない（学校によっては授業がある）。決めるのは事務の方なので、知らせるだけ
+  const openHolidays = useMemo(() => {
+    const found: { date: string; name: string }[] = [];
+    const cursor = isoToUtc(todayStr);
+    for (let i = 0; i < HOLIDAY_LOOKAHEAD_DAYS; i++) {
+      const date = cursor.toISOString().slice(0, 10);
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+      const name = holidayName(date);
+      if (name && !isWeekendIso(date) && !viewClosedDates.includes(date)) {
+        found.push({ date, name });
+      }
+    }
+    return found;
+  }, [todayStr, viewClosedDates]);
 
   // 月まるごとのボタン。過ぎた日は対象にしない
   const monthTargets = currentMonthWeekdays.filter((d) => d >= todayStr);
@@ -145,6 +165,14 @@ export function SalesCalendarTab({ state, todayStr }: Props) {
         </button>
       </div>
 
+      {openHolidays.length > 0 && (
+        <div className="ad-cal-holiday" role="status">
+          <b>祝日が販売日になっています</b>
+          {openHolidays.map((h) => `${formatDay(h.date)} ${h.name}`).join('、')}
+          <span>お店が休みの日は、日付を押して「休み」にしてください。</span>
+        </div>
+      )}
+
       {/* カレンダー。いちばん左に「週」の列を足してある（8列）。
           選択肢（ad-pick）はこの枠を基準に、押したマスの下へ出す。 */}
       <div className="ad-cal-wrap" ref={wrapRef}>
@@ -210,6 +238,8 @@ export function SalesCalendarTab({ state, todayStr }: Props) {
         献立がずれる日
         <span className="s pin">指定</span>
         献立を指定した日
+        <span className="s hol">祝</span>
+        祝日
       </p>
 
       {/* 保存バー。画面の下に貼りつけておき、スクロールしても見えるようにする */}
@@ -327,6 +357,7 @@ function WeekRow({
         const changed = pendingDates.includes(dateStr);
         const group = isWeekend || isClosed ? null : viewGroup(dateStr);
         const anchor = group ? viewAnchor(dateStr) : null;
+        const holiday = holidayName(dateStr);
 
         // 自分は変えていないのに、ほかの日の変更で献立が変わる日
         const shifted =
@@ -344,6 +375,8 @@ function WeekRow({
           changed ? 'changed' : '',
           shifted ? 'shifted' : '',
           anchor ? 'anchor' : '',
+          // 祝日なのに販売する日。休みにし忘れていないか目に留まるようにする
+          holiday && group && !past ? 'holiday-open' : '',
           dateStr === todayStr ? 'today' : '',
           pickingDate === dateStr ? 'picking' : '',
         ]
@@ -357,8 +390,12 @@ function WeekRow({
             className={cls}
             disabled={past || isWeekend}
             onClick={(e) => onPick(dateStr, e.currentTarget)}
+            title={holiday ?? undefined}
           >
-            <div className="num">{day}</div>
+            <div className="num">
+              {day}
+              {holiday && <span className="hol">祝</span>}
+            </div>
             {group ? (
               <div className="g">
                 {group}

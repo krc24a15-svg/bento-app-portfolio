@@ -193,6 +193,13 @@ background:var(--ink);color:var(--bg);vertical-align:2px}
 .ad-cal-btn.past{opacity:.45;background:#fafafa}
 /* ほかの日の変更で献立が変わる日 */
 .ad-cal-btn.shifted .g{color:#b8692f}
+/* 祝日。祝日なのに販売する日は枠を橙にして、休みにし忘れていないか目に留まるようにする */
+.ad-cal-btn .hol{margin-left:4px;font-size:11px;font-weight:600;color:#c53030;vertical-align:1px}
+.ad-cal-btn.holiday-open{border-color:#e0a46b;background:#fffaf3}
+.ad-cal-holiday{font-size:13px;line-height:1.8;color:#7a4a17;background:#fffaf3;
+border:1px solid #e0a46b;border-radius:6px;padding:10px 14px;margin:14px 0}
+.ad-cal-holiday b{display:block;font-size:13.5px;margin-bottom:2px}
+.ad-cal-holiday span{display:block;font-size:12.5px;color:#8a6a45}
 .ad-cal-btn.picking{border:1.5px solid var(--ink);box-shadow:0 0 0 3px rgba(0,0,0,.06)}
 .ad-cal-wrap{position:relative}
 
@@ -222,6 +229,7 @@ min-width:16px;height:16px;border-radius:3px;margin-left:10px;font-size:12px}
 .ad-cal-legend .s.changed{border:2px dashed var(--clay);background:#fdf3ea}
 .ad-cal-legend .s.shifted{color:#b8692f;font-weight:700;font-size:13px}
 .ad-cal-legend .s.pin{background:var(--ink);color:var(--bg);padding:0 4px;font-size:12px}
+.ad-cal-legend .s.hol{color:#c53030;font-weight:600;font-size:12px;border-color:#e0a46b;background:#fffaf3}
 
 /* 確認モーダルの、予約への影響と、ずれる献立 */
 .ad-modal-warn{font-size:12.5px;line-height:1.7;color:#8e2f24;background:#fff5f5;
