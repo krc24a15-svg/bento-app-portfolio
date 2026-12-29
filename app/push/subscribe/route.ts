@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { normalizePhone } from '@/lib/userInput';
+import { isCrossSiteWrite } from '@/lib/sameOrigin';
+import { PHONE_BLOCKED_MESSAGE, phoneLookupBlockedFor } from '@/lib/rateLimit';
 
 // 生徒が「通知を許可」した時に、ブラウザが発行した購読情報を保存する。
 // 端末＋ブラウザごとに endpoint が一意なので、それをキーに upsert する。
@@ -14,6 +16,24 @@ type SubscribeBody = {
 };
 
 export async function POST(request: Request) {
+  // この入口は proxy.ts の見張りの外にあるので、ここで直接確かめる。
+  // 登録すると、その番号の受取通知（弁当名・受取場所）が届くようになるため、
+  // ほかのサイトから送らされた登録と、総当たりで止めている最中の登録は断る。
+  if (isCrossSiteWrite(request.method, request.headers)) {
+    return NextResponse.json(
+      { success: false, error: 'ほかのサイトからの送信は受け付けていません。' },
+      { status: 403 }
+    );
+  }
+
+  const retryAfter = phoneLookupBlockedFor(request.headers);
+  if (retryAfter !== null) {
+    return NextResponse.json(
+      { success: false, error: PHONE_BLOCKED_MESSAGE },
+      { status: 429, headers: { 'Retry-After': String(retryAfter) } }
+    );
+  }
+
   try {
     const body: SubscribeBody = await request.json().catch(() => ({}));
 
@@ -70,6 +90,10 @@ export async function POST(request: Request) {
 
 // 通知を切った時に購読を削除する
 export async function DELETE(request: Request) {
+  if (isCrossSiteWrite(request.method, request.headers)) {
+    return NextResponse.json({ success: false }, { status: 403 });
+  }
+
   try {
     const body: SubscribeBody = await request.json().catch(() => ({}));
     const endpoint = body.subscription?.endpoint;

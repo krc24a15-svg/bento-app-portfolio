@@ -23,6 +23,27 @@ const nextConfig: NextConfig = {
     ],
   },
 
+  // すべての画面とAPIに付ける、ブラウザへの安全の指示。
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          // ほかのサイトの枠（iframe）の中に表示させない。
+          // 罠のページに管理画面を透明に重ねて、［削除］などを押させる攻撃
+          // （クリックジャッキング）を防ぐ。このアプリは自分の画面を枠で使っていない。
+          // frame-ancestors が新しい書き方、X-Frame-Options は古いブラウザ向け。
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          // 届いたファイルの種類を、ブラウザに推測させない
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          // ほかのサイトへ移るとき、今のアドレス（電話番号を含む照会など）を渡さない
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        ],
+      },
+    ];
+  },
+
   turbopack: {
     root: __dirname,
   },
