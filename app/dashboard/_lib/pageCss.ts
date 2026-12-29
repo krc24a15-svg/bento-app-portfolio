@@ -55,6 +55,8 @@ export const PAGE_CSS = `
 .db-state{flex:0 0 auto;font-family:var(--gothic);font-size:14.5px;font-weight:700;
   color:var(--chalk-dim);border:1px solid var(--chalk-faint);border-radius:6px;
   padding:11px 14px;white-space:nowrap;letter-spacing:.04em}
+/* 受付終了は押せない。［変更］［キャンセル］と同じ四角に入れるとボタンに見えるので、文字だけにする */
+.db-state.is-closed{border-color:transparent;padding-left:4px;padding-right:4px;font-weight:500}
 .db-state.is-done{color:var(--accent2);border-color:rgba(143,191,122,.55)}
 .db-state.is-noshow{color:var(--warn);border-color:rgba(224,138,122,.6);
   background:rgba(224,138,122,.12)}
@@ -92,6 +94,9 @@ export const PAGE_CSS = `
 .db-empty b{display:block;font-size:15px;font-weight:500}
 .db-empty span{display:block;font-size:12.5px;color:var(--chalk-dim);margin-top:5px}
 .db-loading{text-align:center;padding:26px 0;font-size:13px;color:var(--chalk-dim)}
+.db-loaderr{position:relative;z-index:2;background:#1c1e1f;border:1.4px solid rgba(224,138,122,.5);border-radius:6px;padding:14px 16px;margin-bottom:14px;line-height:1.7}
+.db-loaderr b{display:block;font-size:14px;font-weight:600;color:var(--warn)}
+.db-loaderr span{display:block;font-size:12.5px;color:var(--chalk-dim);margin-top:4px}
 
 /* ポップアップ */
 .db-modal{position:fixed;inset:0;z-index:70;background:rgba(15,16,17,.88);

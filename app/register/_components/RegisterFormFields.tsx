@@ -170,6 +170,8 @@ export function RegisterFormFields({ form }: Props) {
 
       <p className="rg-note">
         {t('入力された内容は、弁当の受取確認と緊急の連絡にのみ使用します。')}
+        <br />
+        {t('電話番号は、予約を確認・変更するときの照合に使います。')}
       </p>
     </form>
   );

@@ -98,11 +98,28 @@ export default function HomePage() {
           ) : reservations.loadingOrders ? (
             <p className="db-loading">{t('予約を読み込んでいます...')}</p>
           ) : (
-            <ReservationList
-              orders={reservations.dbOrders}
-              onEdit={reservations.handleReselect}
-              onCancel={reservations.askCancel}
-            />
+            <>
+              {reservations.loadError && (
+                <div className="db-loaderr" role="alert">
+                  <b>
+                    {reservations.loadError === 'blocked'
+                      ? t('いま予約を確認できません。10分ほどたってから開き直してください。')
+                      : t('予約を読み込めませんでした。電波の良いところで、もう一度開いてください。')}
+                  </b>
+                  {reservations.dbOrders.length > 0 && (
+                    <span>{t('下の表示は、前に読み込んだときのものです。')}</span>
+                  )}
+                </div>
+              )}
+              {/* 読み込めていないのに「まだ予約がありません」と出すと、二重に注文されかねない */}
+              {!(reservations.loadError && reservations.dbOrders.length === 0) && (
+                <ReservationList
+                  orders={reservations.dbOrders}
+                  onEdit={reservations.handleReselect}
+                  onCancel={reservations.askCancel}
+                />
+              )}
+            </>
           )}
 
           {/* 直近1日のキャンセル。押し間違いにその場で気づけるように残す */}

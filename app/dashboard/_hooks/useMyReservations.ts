@@ -9,6 +9,15 @@ import { CHANGED_FLASH_KEY } from '@/app/change/[orderId]/_lib/constants';
 import { useT } from '@/app/_lib/i18n/useT';
 import { useStoredString, writeStored } from '@/app/_lib/browserStore';
 
+/** 読み込めなかった理由。blocked は電話番号の総当たり対策で止められているとき（429） */
+export type OrdersLoadError = 'failed' | 'blocked';
+
+class RequestOrdersError extends Error {
+  constructor(message: string, readonly reason: OrdersLoadError) {
+    super(message);
+  }
+}
+
 /**
  * 自分の予約を取ってくるだけ。画面の状態には触らない（失敗したら例外を投げる）。
  * 予約の照会はサーバー側（/api/orders）経由。
@@ -21,7 +30,10 @@ async function requestMyOrders(
   const json = await res.json().catch(() => ({}));
 
   if (!res.ok || !json.success) {
-    throw new Error(json.error || '予約情報の取得に失敗しました。');
+    throw new RequestOrdersError(
+      json.error || '予約情報の取得に失敗しました。',
+      res.status === 429 ? 'blocked' : 'failed'
+    );
   }
   return {
     orders: (json.orders as DbOrder[]) || [],
@@ -50,6 +62,9 @@ export function useMyReservations() {
   const [canceled, setCanceled] = useState<CanceledOrder[]>([]);
   // 最初から電話番号が分かっているときは、最初から「読み込んでいます」
   const [loadingOrders, setLoadingOrders] = useState(Boolean(userInfo?.phoneNumber));
+  // 読み込めなかったとき。黙っていると、空の一覧が「まだ予約がありません」に見えて
+  // 二重に注文されるおそれがあるので、画面に出す（次に読み込めたら消える）
+  const [loadError, setLoadError] = useState<OrdersLoadError | null>(null);
 
   const [manageOrder, setManageOrder] = useState<DbOrder | null>(null);
 
@@ -89,6 +104,7 @@ export function useMyReservations() {
   if (activePhone !== prevActivePhone) {
     setPrevActivePhone(activePhone);
     if (activePhone) setLoadingOrders(true);
+    setLoadError(null);
   }
 
   const REFRESH_INTERVAL_MS = 10_000;
@@ -106,8 +122,12 @@ export function useMyReservations() {
           if (ignore) return;
           setDbOrders(result.orders);
           setCanceled(result.cancellations);
+          setLoadError(null);
         })
-        .catch((e) => console.error('注文履歴の取得エラー:', e))
+        .catch((e) => {
+          console.error('注文履歴の取得エラー:', e);
+          if (!ignore) setLoadError(e instanceof RequestOrdersError ? e.reason : 'failed');
+        })
         .finally(() => {
           if (!ignore && first) setLoadingOrders(false);
         });
@@ -133,8 +153,10 @@ export function useMyReservations() {
       const result = await requestMyOrders(phone);
       setDbOrders(result.orders);
       setCanceled(result.cancellations);
+      setLoadError(null);
     } catch (e) {
       console.error('注文履歴の取得エラー:', e);
+      setLoadError(e instanceof RequestOrdersError ? e.reason : 'failed');
     }
   }, []);
 
@@ -211,6 +233,7 @@ export function useMyReservations() {
     dbOrders,
     canceled,
     loadingOrders,
+    loadError,
     hasReservation: dbOrders.length > 0,
     activePhone,
     isOwnPhoneKnown: Boolean(userInfo?.phoneNumber),

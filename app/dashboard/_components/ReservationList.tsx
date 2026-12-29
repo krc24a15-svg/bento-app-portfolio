@@ -52,7 +52,7 @@ export function ReservationList({ orders, onEdit, onCancel }: Props) {
             ) : noShow ? (
               <div className="db-state is-noshow">{t('未受取')}</div>
             ) : closed ? (
-              <div className="db-state">{t('受付終了')}</div>
+              <div className="db-state is-closed">{t('受付終了')}</div>
             ) : (
               <div className="db-ops">
                 <button className="db-editbtn" onClick={() => onEdit(item)}>

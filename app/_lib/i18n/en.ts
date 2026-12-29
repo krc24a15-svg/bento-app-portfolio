@@ -154,6 +154,8 @@ export const EN: Record<string, string> = {
     'Your details were not found. Please go back and register.',
   '入力された内容は、弁当の受取確認と緊急の連絡にのみ使用します。':
     'We only use this to hand you your lunch and to contact you in an emergency.',
+  '電話番号は、予約を確認・変更するときの照合に使います。':
+    'Your phone number is used to look up and change your orders.',
   '近い受取日はすべて休業日のため、いまご案内できる日がありません。':
     'The next pick-up days are all closed, so there is no day to show.',
   'iPhoneで通知を受け取るには、ホーム画面に追加してください。':
@@ -179,6 +181,11 @@ export const EN: Record<string, string> = {
   '予約をキャンセルしました。': 'Your order was cancelled.',
   '通知の有効化に失敗しました。': 'Notifications could not be turned on.',
   '予約情報の取得に失敗しました。': 'Your orders could not be loaded.',
+  '予約を読み込めませんでした。電波の良いところで、もう一度開いてください。':
+    'Your orders could not be loaded. Please open this page again where the signal is better.',
+  'いま予約を確認できません。10分ほどたってから開き直してください。':
+    'Your orders cannot be checked right now. Please open this page again in about 10 minutes.',
+  '下の表示は、前に読み込んだときのものです。': 'The list below is from the last time it loaded.',
   '通知設定の保存に失敗しました。': 'Your notification settings could not be saved.',
   '前の予約の取り消しに失敗しました。': 'The previous order could not be cancelled.',
   '予約が完了しました。': 'Your order is complete.',
