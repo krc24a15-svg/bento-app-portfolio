@@ -106,6 +106,7 @@ npm run demo
 - 左にメニューを置き、7つの画面に整理した
 - 販売日の変更はその場で保存せず、変わる日を点線で見せてから確認画面を出す形にした。献立がずれる日も知らせる
 - 弁当登録と献立の組み合わせを、カードの並びから1行1件の表にした
+- 祝日が販売日のままになっていると、カレンダーに「祝」の印を付けて知らせる。授業のある祝日もあるので、勝手に休みにはせず、事務の方が決める（[utils/holidays.ts](utils/holidays.ts)）
 
 **紙のマニュアル**
 パソコンに慣れていない方にも使ってもらえるよう、実際の画面写真入りのマニュアルを作りました。
@@ -137,7 +138,7 @@ npm run dev                        # http://localhost:3000 で開く
 ## テストとチェック
 
 ```bash
-npm test            # 献立のローテーションと締切のテスト
+npm test            # 献立・締切・祝日・安全対策などのテスト（41件）
 npm run typecheck   # 型チェック
 npm run lint        # コードの書き方のチェック
 ```
@@ -152,7 +153,11 @@ npm run lint        # コードの書き方のチェック
 - 予約できる日は先の4販売日。締切を過ぎた日は「受付終了」として残し、冬休みのような長い休みの先は出さない
 - 管理画面の受取日には、今日と締切を過ぎた日も含める
 
-安全対策の決まりごと（ほかのサイトからの書き込みを断る、同じ番号の自動更新では止めない など）も [tests/security.test.mts](tests/security.test.mts) で確かめています。
+ほかにも、次の決まりごとをテストにしています。
+
+- 安全対策：ほかのサイトからの書き込みを断る、同じ番号の自動更新では止めない など（[tests/security.test.mts](tests/security.test.mts)）
+- 祝日：振替休日や国民の休日も含めて、その年の祝日を正しく出す（[tests/holidays.test.mts](tests/holidays.test.mts)）
+- 弁当の登録：値段の読み取りや、献立の記号（A〜E）の確かめ（[tests/bentoRules.test.mts](tests/bentoRules.test.mts)）
 
 GitHub に送るたびに、GitHub Actions でテスト・型チェック・Lint・本番用の組み立てを自動で実行しています（[.github/workflows/ci.yml](.github/workflows/ci.yml)）。
 
@@ -160,8 +165,8 @@ GitHub に送るたびに、GitHub Actions でテスト・型チェック・Lint
 
 ```
 app/            画面とAPI（生徒の画面、admin/ に管理画面、api/ に注文・アンケート・自動処理）
-utils/          献立のローテーションや締切の計算
-tests/          utils/ のテスト
+utils/          献立のローテーション、締切、祝日の計算
+tests/          計算・安全対策・弁当登録のテスト
 lib/            学科の一覧、写真の加工、通知
 sql/            データベースの表と権限
 local-run/      Supabase なしで動かすための見本データ
